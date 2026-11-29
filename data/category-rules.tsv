@@ -1,0 +1,826 @@
+App	AI agents	aider
+App	AI agents	anythingllm
+App	AI agents	chatbox
+App	AI agents	codebuddy
+App	AI agents	comfyui
+App	AI agents	continue
+App	AI agents	fooocus
+App	AI agents	goose
+App	AI agents	grok
+App	AI agents	invokeai
+App	AI agents	jan
+App	AI agents	koboldcpp
+App	AI agents	lmstudio
+App	AI agents	msty
+App	AI agents	ollama
+App	AI agents	openwebui
+App	AI agents	perplexity
+App	AI agents	pinokio
+App	AI agents	qoder
+App	AI agents	sillytavern
+App	AI agents	stable-diffusion-webui
+App	AI agents	windsurf
+App	AI agents	zencoder
+App	Browsing	arc
+App	Browsing	brave-beta
+App	Browsing	brave-nightly
+App	Browsing	browser_360
+App	Browsing	chrome-beta
+App	Browsing	chrome-canary
+App	Browsing	chromium
+App	Browsing	edge
+App	Browsing	firefox-developer
+App	Browsing	firefox-nightly
+App	Browsing	floorp
+App	Browsing	librewolf
+App	Browsing	maxthon
+App	Browsing	operagx
+App	Browsing	safari
+App	Browsing	torbrowser
+App	Browsing	ungoogled-chromium
+App	Browsing	vivaldi
+App	Browsing	waterfox
+App	Communication	ciscocollabhost
+App	Communication	dingtalk
+App	Communication	element
+App	Communication	element-desktop
+App	Communication	mattermost
+App	Communication	msteams
+App	Communication	qq
+App	Communication	riot
+App	Communication	signal-desktop
+App	Communication	skype
+App	Communication	skypeapp
+App	Communication	slack
+App	Communication	teamsclassic
+App	Communication	telegramdesktop
+App	Communication	thunderbird
+App	Communication	unicord
+App	Communication	viber
+App	Communication	webex
+App	Communication	webexmta
+App	Communication	wechat
+App	Communication	weixin
+App	Communication	whatsappdesktop
+App	Communication	wire
+App	Communication	zoomrooms
+App	Communication	zoomworkplace
+App	Creative work	affinitydesigner
+App	Creative work	affinityphoto
+App	Creative work	affinitypublisher
+App	Creative work	aseprite
+App	Creative work	blender-launcher
+App	Creative work	captureone
+App	Creative work	coreldrw
+App	Creative work	corelpp
+App	Creative work	darktable
+App	Creative work	digikam
+App	Creative work	faststone
+App	Creative work	fspy
+App	Creative work	gimp
+App	Creative work	i_view64
+App	Creative work	inkscape
+App	Creative work	irfanview
+App	Creative work	krita
+App	Creative work	libresprite
+App	Creative work	mspaint
+App	Creative work	opentoonz
+App	Creative work	paintdotnet
+App	Creative work	pencil2d
+App	Creative work	pixelorama
+App	Creative work	pureref
+App	Creative work	rawtherapee
+App	Creative work	xnview
+App	Creative work	xnviewmp
+App	Development	android-studio
+App	Development	clion64
+App	Development	codeblocks
+App	Development	datagrip64
+App	Development	eclipse
+App	Development	emacs
+App	Development	goland64
+App	Development	gvim
+App	Development	idea64
+App	Development	netbeans64
+App	Development	notepad++
+App	Development	nvim
+App	Development	phpstorm64
+App	Development	py
+App	Development	pycharm64
+App	Development	python
+App	Development	pythonw
+App	Development	qtcreator
+App	Development	rider64
+App	Development	rubymine64
+App	Development	rustrover64
+App	Development	studio64
+App	Development	sublime_text
+App	Development	vim
+App	Development	webstorm64
+App	Development	zed
+App	Entertainment	aimp
+App	Entertainment	appledevices
+App	Entertainment	applemusic
+App	Entertainment	filmsandtv
+App	Entertainment	foobar2000
+App	Entertainment	gomplayer
+App	Entertainment	itunes
+App	Entertainment	jellyfin-media-player
+App	Entertainment	jellyfinmediaplayer
+App	Entertainment	kmplayer
+App	Entertainment	kmplayer64
+App	Entertainment	moviemaker
+App	Entertainment	mpc-be32
+App	Entertainment	mpc-hc32
+App	Entertainment	mplayer
+App	Entertainment	mpv
+App	Entertainment	musicbee
+App	Entertainment	plex
+App	Entertainment	plexamp
+App	Entertainment	plexhtpc
+App	Entertainment	potplayer
+App	Entertainment	potplayermini64
+App	Entertainment	rhythmbox
+App	Entertainment	tver
+App	Entertainment	video.ui
+App	Entertainment	winamp
+App	Games	azahar
+App	Games	bsnes
+App	Games	citra-qt
+App	Games	desmume
+App	Games	dolphin
+App	Games	dolphin-emu
+App	Games	duckstation
+App	Games	duckstation-qt
+App	Games	fceux
+App	Games	mame
+App	Games	mesen2
+App	Games	mgba
+App	Games	no$gba
+App	Games	pcsx2
+App	Games	pcsx2-qt
+App	Games	rpcs3
+App	Games	rpcs3-qt
+App	Games	shipofharkinian
+App	Games	sm64ex
+App	Games	snes9x
+App	Games	soh
+App	Games	visualboyadvance-m
+App	Games	xemu
+App	Games	xenia
+App	Games	xenia-canary
+App	Games	zsnes
+App	Productivity	desktopeditors
+App	Productivity	et
+App	Productivity	evernote
+App	Productivity	excel
+App	Productivity	joplin
+App	Productivity	libreoffice
+App	Productivity	logseq
+App	Productivity	marktext
+App	Productivity	newoutlook
+App	Productivity	notion
+App	Productivity	olk
+App	Productivity	onenote
+App	Productivity	onenotem
+App	Productivity	onlyoffice
+App	Productivity	outlook
+App	Productivity	powerpnt
+App	Productivity	scalc
+App	Productivity	simpress
+App	Productivity	soffice
+App	Productivity	soffice.bin
+App	Productivity	swriter
+App	Productivity	typora
+App	Productivity	winword
+App	Productivity	wpp
+App	Productivity	wps
+App	Reading & research	acrobat64
+App	Reading & research	acrobatreader
+App	Reading & research	ankiweb
+App	Reading & research	calibre
+App	Reading & research	calibre-parallel
+App	Reading & research	calibre-portable
+App	Reading & research	citavi
+App	Reading & research	ebook-viewer
+App	Reading & research	endnote
+App	Reading & research	evince
+App	Reading & research	foxitpdfreader
+App	Reading & research	foxitreader
+App	Reading & research	freda
+App	Reading & research	jabref
+App	Reading & research	kindle
+App	Reading & research	kobo
+App	Reading & research	mendeley
+App	Reading & research	mendeley-reference-manager
+App	Reading & research	mupdf
+App	Reading & research	okular
+App	Reading & research	paperpile
+App	Reading & research	pdfxedit
+App	Reading & research	pdfxedit64
+App	Reading & research	scrivener
+App	Reading & research	thorium
+App	Reading & research	zotero
+App	Utilities	applicationframehost
+App	Utilities	applicationinsights
+App	Utilities	cleanmgr
+App	Utilities	conhost
+App	Utilities	control
+App	Utilities	diskpart
+App	Utilities	lockapp
+App	Utilities	mmc
+App	Utilities	msconfig
+App	Utilities	msiexec
+App	Utilities	openwith
+App	Utilities	perfmon
+App	Utilities	pickerhost
+App	Utilities	regedit
+App	Utilities	resmon
+App	Utilities	searchapp
+App	Utilities	searchhost
+App	Utilities	services
+App	Utilities	shellexperiencehost
+App	Utilities	smartscreen
+App	Utilities	startmenuexperiencehost
+App	Utilities	sysdm
+App	Utilities	winver
+Domain	AI agents	anthropic.com
+Domain	AI agents	bolt.new
+Domain	AI agents	cerebras.ai
+Domain	AI agents	character.ai
+Domain	AI agents	chat.z.ai
+Domain	AI agents	deepseek.com
+Domain	AI agents	elevenlabs.io
+Domain	AI agents	fal.ai
+Domain	AI agents	firecrawl.dev
+Domain	AI agents	genspark.ai
+Domain	AI agents	groq.com
+Domain	AI agents	huggingface.co
+Domain	AI agents	jan.ai
+Domain	AI agents	kimi.com
+Domain	AI agents	leonardo.ai
+Domain	AI agents	lmarena.ai
+Domain	AI agents	lmstudio.ai
+Domain	AI agents	lovable.dev
+Domain	AI agents	manus.im
+Domain	AI agents	midjourney.com
+Domain	AI agents	mistral.ai
+Domain	AI agents	moonshot.ai
+Domain	AI agents	notebooklm.google.com
+Domain	AI agents	ollama.com
+Domain	AI agents	openai.com
+Domain	AI agents	pi.ai
+Domain	AI agents	poe.com
+Domain	AI agents	qwen.ai
+Domain	AI agents	replicate.com
+Domain	AI agents	runwayml.com
+Domain	AI agents	suno.com
+Domain	AI agents	together.ai
+Domain	AI agents	udio.com
+Domain	AI agents	v0.dev
+Domain	AI agents	yiyan.baidu.com
+Domain	AI agents	you.com
+Domain	Browsing	9to5google.com
+Domain	Browsing	9to5mac.com
+Domain	Browsing	abcnews.go.com
+Domain	Browsing	androidauthority.com
+Domain	Browsing	androidpolice.com
+Domain	Browsing	aol.com
+Domain	Browsing	apnews.com
+Domain	Browsing	arstechnica.com
+Domain	Browsing	axios.com
+Domain	Browsing	baidu.com
+Domain	Browsing	bbc.co.uk
+Domain	Browsing	bbc.com
+Domain	Browsing	bing.com
+Domain	Browsing	bloomberg.com
+Domain	Browsing	brave.com
+Domain	Browsing	businessinsider.com
+Domain	Browsing	cbsnews.com
+Domain	Browsing	cnbc.com
+Domain	Browsing	cnn.com
+Domain	Browsing	daum.net
+Domain	Browsing	duckduckgo.com
+Domain	Browsing	economist.com
+Domain	Browsing	ecosia.org
+Domain	Browsing	engadget.com
+Domain	Browsing	forbes.com
+Domain	Browsing	fortune.com
+Domain	Browsing	foxnews.com
+Domain	Browsing	ft.com
+Domain	Browsing	google.com
+Domain	Browsing	gsmarena.com
+Domain	Browsing	heise.de
+Domain	Browsing	independent.co.uk
+Domain	Browsing	kagi.com
+Domain	Browsing	macrumors.com
+Domain	Browsing	msn.com
+Domain	Browsing	naver.com
+Domain	Browsing	nbcnews.com
+Domain	Browsing	news.sky.com
+Domain	Browsing	newyorker.com
+Domain	Browsing	notebookcheck.net
+Domain	Browsing	npr.org
+Domain	Browsing	nytimes.com
+Domain	Browsing	pcworld.com
+Domain	Browsing	politico.com
+Domain	Browsing	politico.eu
+Domain	Browsing	qwant.com
+Domain	Browsing	reuters.com
+Domain	Browsing	search.brave.com
+Domain	Browsing	searx.space
+Domain	Browsing	sogou.com
+Domain	Browsing	spiegel.de
+Domain	Browsing	startpage.com
+Domain	Browsing	techcrunch.com
+Domain	Browsing	telegraph.co.uk
+Domain	Browsing	theatlantic.com
+Domain	Browsing	theguardian.com
+Domain	Browsing	theverge.com
+Domain	Browsing	time.com
+Domain	Browsing	tomshardware.com
+Domain	Browsing	washingtonpost.com
+Domain	Browsing	wired.com
+Domain	Browsing	wsj.com
+Domain	Browsing	yahoo.com
+Domain	Browsing	yandex.com
+Domain	Browsing	yandex.ru
+Domain	Browsing	zdnet.com
+Domain	Communication	chat.google.com
+Domain	Communication	discordapp.com
+Domain	Communication	element.io
+Domain	Communication	fastmail.com
+Domain	Communication	gmail.com
+Domain	Communication	gmx.com
+Domain	Communication	gmx.net
+Domain	Communication	gotomeeting.com
+Domain	Communication	groups.google.com
+Domain	Communication	hey.com
+Domain	Communication	icloud.com
+Domain	Communication	jitsi.org
+Domain	Communication	mail.aol.com
+Domain	Communication	mail.com
+Domain	Communication	mail.yahoo.com
+Domain	Communication	matrix.org
+Domain	Communication	mattermost.com
+Domain	Communication	meet.google.com
+Domain	Communication	messages.google.com
+Domain	Communication	messenger.com
+Domain	Communication	outlook.com
+Domain	Communication	proton.me
+Domain	Communication	protonmail.com
+Domain	Communication	rocket.chat
+Domain	Communication	signal.org
+Domain	Communication	slack.com
+Domain	Communication	teams.live.com
+Domain	Communication	teams.microsoft.com
+Domain	Communication	telegram.org
+Domain	Communication	tuta.com
+Domain	Communication	twist.com
+Domain	Communication	webex.com
+Domain	Communication	whatsapp.com
+Domain	Communication	whereby.com
+Domain	Communication	zoho.com
+Domain	Communication	zoom.com
+Domain	Communication	zoom.us
+Domain	Communication	zulip.com
+Domain	Creative work	ableton.com
+Domain	Creative work	adobe.com
+Domain	Creative work	adobe.io
+Domain	Creative work	affinity.serif.com
+Domain	Creative work	artstation.com
+Domain	Creative work	artweaver.de
+Domain	Creative work	audacityteam.org
+Domain	Creative work	behance.net
+Domain	Creative work	blackmagicdesign.com
+Domain	Creative work	blender.org
+Domain	Creative work	canva.com
+Domain	Creative work	cgtrader.com
+Domain	Creative work	clipstudio.net
+Domain	Creative work	creativecommons.org
+Domain	Creative work	dafont.com
+Domain	Creative work	darktable.org
+Domain	Creative work	deviantart.com
+Domain	Creative work	drawspace.com
+Domain	Creative work	dribbble.com
+Domain	Creative work	ffmpeg.org
+Domain	Creative work	figma.com
+Domain	Creative work	flaticon.com
+Domain	Creative work	fontawesome.com
+Domain	Creative work	fonts.adobe.com
+Domain	Creative work	fonts.google.com
+Domain	Creative work	fontshare.com
+Domain	Creative work	framer.com
+Domain	Creative work	freesound.org
+Domain	Creative work	gimp.org
+Domain	Creative work	handbrake.fr
+Domain	Creative work	icons8.com
+Domain	Creative work	image-line.com
+Domain	Creative work	inkscape.org
+Domain	Creative work	kdenlive.org
+Domain	Creative work	krita.org
+Domain	Creative work	looperman.com
+Domain	Creative work	musescore.com
+Domain	Creative work	musescore.org
+Domain	Creative work	native-instruments.com
+Domain	Creative work	obsproject.com
+Domain	Creative work	opencut.app
+Domain	Creative work	openshot.org
+Domain	Creative work	penpot.app
+Domain	Creative work	pexels.com
+Domain	Creative work	photopea.com
+Domain	Creative work	pixabay.com
+Domain	Creative work	pixlr.com
+Domain	Creative work	polyhaven.com
+Domain	Creative work	presonus.com
+Domain	Creative work	procreate.com
+Domain	Creative work	rawtherapee.com
+Domain	Creative work	reaper.fm
+Domain	Creative work	remove.bg
+Domain	Creative work	shotcut.org
+Domain	Creative work	sketch.com
+Domain	Creative work	sketchfab.com
+Domain	Creative work	splice.com
+Domain	Creative work	spline.design
+Domain	Creative work	steinberg.net
+Domain	Creative work	thenounproject.com
+Domain	Creative work	turbosquid.com
+Domain	Creative work	unsplash.com
+Domain	Creative work	webflow.com
+Domain	Development	angular.dev
+Domain	Development	archlinux.org
+Domain	Development	astro.build
+Domain	Development	aws.amazon.com
+Domain	Development	azure.microsoft.com
+Domain	Development	bitbucket.org
+Domain	Development	bun.sh
+Domain	Development	cloud.google.com
+Domain	Development	codeberg.org
+Domain	Development	crates.io
+Domain	Development	debian.org
+Domain	Development	deno.com
+Domain	Development	devblogs.microsoft.com
+Domain	Development	developer.android.com
+Domain	Development	developer.apple.com
+Domain	Development	developer.chrome.com
+Domain	Development	developers.google.com
+Domain	Development	djangoproject.com
+Domain	Development	docker.com
+Domain	Development	docs.rs
+Domain	Development	dotnet.microsoft.com
+Domain	Development	fastapi.tiangolo.com
+Domain	Development	fedoraproject.org
+Domain	Development	flask.palletsprojects.com
+Domain	Development	gentoo.org
+Domain	Development	git-scm.com
+Domain	Development	gitbook.com
+Domain	Development	gitea.io
+Domain	Development	github.dev
+Domain	Development	github.io
+Domain	Development	gnu.org
+Domain	Development	go.dev
+Domain	Development	gogs.io
+Domain	Development	golang.org
+Domain	Development	grafana.com
+Domain	Development	homebrew.sh
+Domain	Development	hub.docker.com
+Domain	Development	kernel.org
+Domain	Development	kotlinlang.org
+Domain	Development	kubernetes.io
+Domain	Development	laravel.com
+Domain	Development	launchpad.net
+Domain	Development	nextjs.org
+Domain	Development	nixos.org
+Domain	Development	nodejs.org
+Domain	Development	opensuse.org
+Domain	Development	packagist.org
+Domain	Development	php.net
+Domain	Development	pkg.go.dev
+Domain	Development	pypi.org
+Domain	Development	python.org
+Domain	Development	react.dev
+Domain	Development	redhat.com
+Domain	Development	ruby-lang.org
+Domain	Development	rubygems.org
+Domain	Development	rust-lang.org
+Domain	Development	solidjs.com
+Domain	Development	sourcehut.org
+Domain	Development	spring.io
+Domain	Development	sr.ht
+Domain	Development	svelte.dev
+Domain	Development	sveltekit.dev
+Domain	Development	swift.org
+Domain	Development	symfony.com
+Domain	Development	typescriptlang.org
+Domain	Development	ubuntu.com
+Domain	Development	vuejs.org
+Domain	Entertainment	apple.tv
+Domain	Entertainment	audible.com
+Domain	Entertainment	bandcamp.com
+Domain	Entertainment	bilibili.com
+Domain	Entertainment	crunchyroll.com
+Domain	Entertainment	dailymotion.com
+Domain	Entertainment	deezer.com
+Domain	Entertainment	funimation.com
+Domain	Entertainment	hbomax.com
+Domain	Entertainment	hulu.com
+Domain	Entertainment	iheart.com
+Domain	Entertainment	imdb.com
+Domain	Entertainment	iq.com
+Domain	Entertainment	jellyfin.org
+Domain	Entertainment	justwatch.com
+Domain	Entertainment	libro.fm
+Domain	Entertainment	max.com
+Domain	Entertainment	metacritic.com
+Domain	Entertainment	mixcloud.com
+Domain	Entertainment	music.apple.com
+Domain	Entertainment	music.youtube.com
+Domain	Entertainment	nicovideo.jp
+Domain	Entertainment	nugs.net
+Domain	Entertainment	oceanaudio.com
+Domain	Entertainment	pandora.com
+Domain	Entertainment	paramountnetwork.com
+Domain	Entertainment	paramountplus.com
+Domain	Entertainment	peacocktv.com
+Domain	Entertainment	play.max.com
+Domain	Entertainment	plex.tv
+Domain	Entertainment	pluto.tv
+Domain	Entertainment	rateyourmusic.com
+Domain	Entertainment	rottentomatoes.com
+Domain	Entertainment	rumble.com
+Domain	Entertainment	soundcloud.com
+Domain	Entertainment	themoviedb.org
+Domain	Entertainment	tidal.com
+Domain	Entertainment	trakt.tv
+Domain	Entertainment	tubitv.com
+Domain	Entertainment	tunein.com
+Domain	Entertainment	tv.apple.com
+Domain	Entertainment	tvguide.com
+Domain	Entertainment	viki.com
+Domain	Entertainment	vimeo.com
+Domain	Entertainment	youku.com
+Domain	Games	battle.net
+Domain	Games	bethesda.net
+Domain	Games	blizzard.com
+Domain	Games	boardgamegeek.com
+Domain	Games	chess.com
+Domain	Games	counter-strike.net
+Domain	Games	curseforge.com
+Domain	Games	dolphin-emu.org
+Domain	Games	dota2.com
+Domain	Games	ea.com
+Domain	Games	epicgames.com
+Domain	Games	escapefromtarkov.com
+Domain	Games	eurogamer.net
+Domain	Games	fanatical.com
+Domain	Games	gamefaqs.gamespot.com
+Domain	Games	gamespot.com
+Domain	Games	gog.com
+Domain	Games	greenmangaming.com
+Domain	Games	humblebundle.com
+Domain	Games	ign.com
+Domain	Games	itch.io
+Domain	Games	kotaku.com
+Domain	Games	leagueoflegends.com
+Domain	Games	lichess.org
+Domain	Games	minecraft.net
+Domain	Games	moddb.com
+Domain	Games	modrinth.com
+Domain	Games	nexusmods.com
+Domain	Games	nintendo.com
+Domain	Games	oldschool.runescape.com
+Domain	Games	pathofexile.com
+Domain	Games	pcgamer.com
+Domain	Games	pcgamingwiki.com
+Domain	Games	pcsx2.net
+Domain	Games	playstation.com
+Domain	Games	playvalorant.com
+Domain	Games	polygon.com
+Domain	Games	project64.org
+Domain	Games	resetera.com
+Domain	Games	retroarch.com
+Domain	Games	riotgames.com
+Domain	Games	roblox.com
+Domain	Games	rockpapershotgun.com
+Domain	Games	rockstargames.com
+Domain	Games	romhacking.net
+Domain	Games	rpcs3.net
+Domain	Games	runescape.com
+Domain	Games	speedrun.com
+Domain	Games	steamcommunity.com
+Domain	Games	steamdb.info
+Domain	Games	steampowered.com
+Domain	Games	tabletopaudio.com
+Domain	Games	ubisoft.com
+Domain	Games	videogameschronicle.com
+Domain	Games	warframe.com
+Domain	Games	xbox.com
+Domain	Games	xemu.app
+Domain	Productivity	airtable.com
+Domain	Productivity	app.diagrams.net
+Domain	Productivity	asana.com
+Domain	Productivity	basecamp.com
+Domain	Productivity	box.com
+Domain	Productivity	calendly.com
+Domain	Productivity	clickup.com
+Domain	Productivity	clockify.me
+Domain	Productivity	coda.io
+Domain	Productivity	craft.do
+Domain	Productivity	docusign.com
+Domain	Productivity	doodle.com
+Domain	Productivity	draw.io
+Domain	Productivity	dropbox.com
+Domain	Productivity	dynalist.io
+Domain	Productivity	evernote.com
+Domain	Productivity	float.com
+Domain	Productivity	forms.google.com
+Domain	Productivity	forms.office.com
+Domain	Productivity	formstack.com
+Domain	Productivity	harvestapp.com
+Domain	Productivity	ifttt.com
+Domain	Productivity	jotform.com
+Domain	Productivity	keep.google.com
+Domain	Productivity	linear.app
+Domain	Productivity	logseq.com
+Domain	Productivity	lucid.app
+Domain	Productivity	make.com
+Domain	Productivity	mediafire.com
+Domain	Productivity	mega.nz
+Domain	Productivity	microsoft365.com
+Domain	Productivity	miro.com
+Domain	Productivity	monday.com
+Domain	Productivity	n8n.io
+Domain	Productivity	notion.site
+Domain	Productivity	obsidian.md
+Domain	Productivity	office.com
+Domain	Productivity	office.live.com
+Domain	Productivity	onedrive.live.com
+Domain	Productivity	onenote.com
+Domain	Productivity	pandadoc.com
+Domain	Productivity	rememberthemilk.com
+Domain	Productivity	rescuetime.com
+Domain	Productivity	roamresearch.com
+Domain	Productivity	send-anywhere.com
+Domain	Productivity	sharepoint.com
+Domain	Productivity	sites.google.com
+Domain	Productivity	smartsheet.com
+Domain	Productivity	surveymonkey.com
+Domain	Productivity	tally.so
+Domain	Productivity	ticktick.com
+Domain	Productivity	timeanddate.com
+Domain	Productivity	todoist.com
+Domain	Productivity	toggl.com
+Domain	Productivity	trello.com
+Domain	Productivity	typeform.com
+Domain	Productivity	wetransfer.com
+Domain	Productivity	workflowy.com
+Domain	Productivity	workspace.google.com
+Domain	Productivity	worldtimebuddy.com
+Domain	Productivity	wrike.com
+Domain	Productivity	youtrack.cloud
+Domain	Productivity	zapier.com
+Domain	Reading & research	aaas.org
+Domain	Reading & research	acm.org
+Domain	Reading & research	acs.org
+Domain	Reading & research	aps.org
+Domain	Reading & research	archive.org
+Domain	Reading & research	biorxiv.org
+Domain	Reading & research	bmj.com
+Domain	Reading & research	books.google.com
+Domain	Reading & research	cambridge.org
+Domain	Reading & research	cell.com
+Domain	Reading & research	census.gov
+Domain	Reading & research	clinicaltrials.gov
+Domain	Reading & research	cochranelibrary.com
+Domain	Reading & research	crossref.org
+Domain	Reading & research	data.worldbank.org
+Domain	Reading & research	doi.org
+Domain	Reading & research	ec.europa.eu
+Domain	Reading & research	europa.eu
+Domain	Reading & research	eurostat.ec.europa.eu
+Domain	Reading & research	fao.org
+Domain	Reading & research	figshare.com
+Domain	Reading & research	frontiersin.org
+Domain	Reading & research	gutenberg.org
+Domain	Reading & research	hathitrust.org
+Domain	Reading & research	ieee.org
+Domain	Reading & research	ilo.org
+Domain	Reading & research	imf.org
+Domain	Reading & research	jamanetwork.com
+Domain	Reading & research	jstor.org
+Domain	Reading & research	medrxiv.org
+Domain	Reading & research	nature.com
+Domain	Reading & research	ncbi.nlm.nih.gov
+Domain	Reading & research	nejm.org
+Domain	Reading & research	oecd.org
+Domain	Reading & research	openalex.org
+Domain	Reading & research	openlibrary.org
+Domain	Reading & research	orcid.org
+Domain	Reading & research	osf.io
+Domain	Reading & research	oup.com
+Domain	Reading & research	plos.org
+Domain	Reading & research	pubmed.ncbi.nlm.nih.gov
+Domain	Reading & research	science.org
+Domain	Reading & research	sciencedirect.com
+Domain	Reading & research	semanticscholar.org
+Domain	Reading & research	springer.com
+Domain	Reading & research	springernature.com
+Domain	Reading & research	ssrn.com
+Domain	Reading & research	tandfonline.com
+Domain	Reading & research	thelancet.com
+Domain	Reading & research	un.org
+Domain	Reading & research	unesco.org
+Domain	Reading & research	unfpa.org
+Domain	Reading & research	unicef.org
+Domain	Reading & research	unwomen.org
+Domain	Reading & research	who.int
+Domain	Reading & research	wikibooks.org
+Domain	Reading & research	wikidata.org
+Domain	Reading & research	wikimedia.org
+Domain	Reading & research	wikimediafoundation.org
+Domain	Reading & research	wikiquote.org
+Domain	Reading & research	wikisource.org
+Domain	Reading & research	wikivoyage.org
+Domain	Reading & research	wiktionary.org
+Domain	Reading & research	wiley.com
+Domain	Reading & research	worldbank.org
+Domain	Reading & research	wto.org
+Domain	Reading & research	zenodo.org
+Domain	Social	anilist.co
+Domain	Social	community.openai.com
+Domain	Social	diaspora.social
+Domain	Social	douban.com
+Domain	Social	fosstodon.org
+Domain	Social	indieweb.org
+Domain	Social	last.fm
+Domain	Social	lemmy.dbzer0.com
+Domain	Social	lemmy.ml
+Domain	Social	lemmy.world
+Domain	Social	letterboxd.com
+Domain	Social	lobste.rs
+Domain	Social	mastodon.online
+Domain	Social	mastodon.social
+Domain	Social	meetup.com
+Domain	Social	mixi.jp
+Domain	Social	mstdn.social
+Domain	Social	myanimelist.net
+Domain	Social	nextdoor.com
+Domain	Social	ok.ru
+Domain	Social	pinterest.com
+Domain	Social	pixelfed.social
+Domain	Social	producthunt.com
+Domain	Social	quora.com
+Domain	Social	realworldocaml.org
+Domain	Social	snapchat.com
+Domain	Social	strava.com
+Domain	Social	tiktok.com
+Domain	Social	tumblr.com
+Domain	Social	vk.com
+Domain	Social	weibo.com
+Domain	Social	zhihu.com
+Domain	Utilities	7-zip.org
+Domain	Utilities	alternative.to
+Domain	Utilities	alternativeto.net
+Domain	Utilities	amd.com
+Domain	Utilities	chocolatey.org
+Domain	Utilities	cloudconvert.com
+Domain	Utilities	convertio.co
+Domain	Utilities	deepl.com
+Domain	Utilities	downdetector.com
+Domain	Utilities	downforeveryoneorjustme.com
+Domain	Utilities	downloadcenter.intel.com
+Domain	Utilities	fast.com
+Domain	Utilities	filehippo.com
+Domain	Utilities	haveibeenpwned.com
+Domain	Utilities	ilovepdf.com
+Domain	Utilities	intel.com
+Domain	Utilities	linguee.com
+Domain	Utilities	logitech.com
+Domain	Utilities	majorgeeks.com
+Domain	Utilities	maps.apple.com
+Domain	Utilities	microsoft.com
+Domain	Utilities	mozilla.org
+Domain	Utilities	ninite.com
+Domain	Utilities	notebookreview.com
+Domain	Utilities	nvidia.com
+Domain	Utilities	pdf24.org
+Domain	Utilities	portableapps.com
+Domain	Utilities	processlibrary.com
+Domain	Utilities	reverso.net
+Domain	Utilities	rtings.com
+Domain	Utilities	scoop.sh
+Domain	Utilities	smallpdf.com
+Domain	Utilities	softpedia.com
+Domain	Utilities	speedtest.net
+Domain	Utilities	support.apple.com
+Domain	Utilities	support.google.com
+Domain	Utilities	support.microsoft.com
+Domain	Utilities	time.is
+Domain	Utilities	tinywow.com
+Domain	Utilities	translate.google.com
+Domain	Utilities	urlscan.io
+Domain	Utilities	virustotal.com
+Domain	Utilities	voidtools.com
+Domain	Utilities	whynotwin11.com
+Domain	Utilities	winget.run
+Domain	Utilities	winrar.com

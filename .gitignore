@@ -1,0 +1,23 @@
+bin/
+!/src/bin/
+obj/
+artifacts/
+.local/
+*.sqlite*
+*.db*
+*.csv
+*.log
+settings.json
+target/
+
+# Local runtime state and export folders
+settings-*.new
+health.json
+control.json
+browser-bridge/
+install-backups/
+daymark-????????-????????-*/
+
+# Local recovery copies
+*.bundle
+private-recovery/

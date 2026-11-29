@@ -1,0 +1,14 @@
+1password
+authy
+bitwarden
+consent
+credentialuibroker
+dashlane
+enpass
+keepass
+keepassxc
+lastpass
+logonui
+nordpass
+protonpass
+roboform

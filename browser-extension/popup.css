@@ -1,0 +1,32 @@
+* { box-sizing: border-box; }
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --body: #f9fafc; --raised: #edf2f8; --line: #cbd5e3;
+  --text: #161d2a; --muted: #42516a; --accent: #17519c; --accent-text: #fff; --ready: #087654;
+}
+body { margin: 0; width: 322px; background: var(--body); color: var(--text); }
+main { padding: 16px; display: grid; gap: 11px; }
+header { display: flex; align-items: center; gap: 9px; user-select: none; }
+header img { width: 30px; height: 30px; }
+h1 { font-size: 16px; font-weight: 650; margin: 0; }
+p { margin: 0; }
+#state { display: flex; align-items: center; gap: 8px; color: var(--muted); padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+#state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+#state[data-connection="ready"] { color: var(--ready); }
+.description { color: var(--muted); }
+button { min-height: 34px; border: 1px solid transparent; padding: 6px 10px; font: inherit; font-weight: 600; border-radius: 7px; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+button:enabled:hover { filter: brightness(1.1); }
+button:disabled { opacity: .65; cursor: default; }
+button.secondary { background: transparent; color: inherit; border-color: var(--line); }
+button.secondary:enabled:hover { background: var(--raised); border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-color-scheme: dark) {
+  :root { --body: #111419; --raised: #1e242d; --line: #303946; --text: #ecf0f7; --muted: #9daabf; --accent: #92bbfa; --accent-text: #121c2b; --ready: #83d2ab; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color .12s, border-color .12s, filter .12s; }
+}
+
+.setup { color: var(--accent); width: fit-content; justify-self: center; padding: 3px 6px; text-underline-offset: 3px; }
+.setup:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }

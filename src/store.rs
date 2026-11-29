@@ -1,0 +1,815 @@
+use crate::model::{Activity, Settings};
+use anyhow::{Context, Result, bail};
+use chrono::{Datelike, TimeZone, Utc};
+use rusqlite::{Connection, OpenFlags, params};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,start INTEGER NOT NULL,end INTEGER NOT NULL,app TEXT NOT NULL,title TEXT NOT NULL,domain TEXT NOT NULL,path TEXT NOT NULL,state TEXT NOT NULL);CREATE INDEX IF NOT EXISTS ix_activity_time ON activity(start,end);CREATE TABLE IF NOT EXISTS activity_youtube(id TEXT PRIMARY KEY REFERENCES activity(id) ON DELETE CASCADE, metadata TEXT NOT NULL);PRAGMA user_version=1;";
+pub struct Store {
+    pub root: PathBuf,
+    month: String,
+    writer: Option<Connection>,
+    last: Option<Activity>,
+}
+#[derive(Default)]
+pub struct ReadResult {
+    pub rows: Vec<Activity>,
+    pub warnings: Vec<String>,
+}
+fn open(path: &Path, readonly: bool) -> Result<Connection> {
+    let c = Connection::open_with_flags(
+        path,
+        if readonly {
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX
+        } else {
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX
+        },
+    )?;
+    c.busy_timeout(Duration::from_secs(3))?;
+    c.execute_batch(if readonly {
+        "PRAGMA cache_size=-1024"
+    } else {
+        "PRAGMA cache_size=-512"
+    })?;
+    if !readonly {
+        c.execute_batch(
+            "PRAGMA synchronous=FULL;PRAGMA journal_mode=DELETE;PRAGMA foreign_keys=ON;",
+        )?;
+        c.execute_batch(SCHEMA)?;
+    }
+    Ok(c)
+}
+fn put(c: &Connection, a: &Activity) -> Result<()> {
+    put_interval(c, a)?;
+    if let Some(video) = &a.youtube {
+        c.prepare_cached("INSERT INTO activity_youtube VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET metadata=excluded.metadata")?
+            .execute(params![a.id, serde_json::to_string(video)?])?;
+    }
+    Ok(())
+}
+fn put_interval(c: &Connection, a: &Activity) -> Result<()> {
+    c.prepare_cached("INSERT INTO activity VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(id) DO UPDATE SET end=excluded.end")?.execute(params![a.id,a.start,a.end,a.app.as_ref(),a.title.as_ref(),a.domain.as_ref(),a.path.as_ref(),a.state.as_ref()])?;
+    Ok(())
+}
+impl Store {
+    pub fn reset(&mut self) {
+        self.last = None;
+        self.writer = None;
+        self.month.clear();
+    }
+    pub fn new(root: PathBuf) -> Result<Self> {
+        fs::create_dir_all(&root)?;
+        Ok(Self {
+            root,
+            month: String::new(),
+            writer: None,
+            last: None,
+        })
+    }
+    pub fn append(&mut self, mut a: Activity) -> Result<()> {
+        if a.end <= a.start {
+            return Ok(());
+        }
+        let dt = chrono::DateTime::from_timestamp_millis(a.start)
+            .context("Invalid activity timestamp")?;
+        let (year, month) = if dt.month() == 12 {
+            (dt.year() + 1, 1)
+        } else {
+            (dt.year(), dt.month() + 1)
+        };
+        let boundary = Utc
+            .with_ymd_and_hms(year, month, 1, 0, 0, 0)
+            .single()
+            .context("Invalid month boundary")?
+            .timestamp_millis();
+        if a.end > boundary {
+            let end = a.end;
+            a.end = boundary;
+            self.append(a.clone())?;
+            a.id = uuid::Uuid::new_v4().simple().to_string();
+            a.start = boundary;
+            a.end = end;
+            return self.append(a);
+        }
+        let month = dt.format("%Y-%m").to_string();
+        if month != self.month {
+            self.writer = None;
+            self.writer = Some(open(&self.root.join(format!("{month}.sqlite")), false)?);
+            self.month = month;
+            self.last = None;
+        }
+        let coalesced = if let Some(last) = &self.last
+            && last.end == a.start
+            && a.end - last.start <= 60_000
+            && last.same_identity(&a)
+        {
+            a.id = last.id.clone();
+            a.start = last.start;
+            true
+        } else {
+            false
+        };
+        let writer = self.writer.as_mut().unwrap();
+        if a.youtube.is_some() && !coalesced {
+            let tx = writer.transaction()?;
+            put(&tx, &a)?;
+            tx.commit()?;
+        } else {
+            put_interval(writer, &a)?;
+        }
+        self.last = Some(a);
+        Ok(())
+    }
+}
+fn intern(pool: &mut HashSet<Arc<str>>, text: &str) -> Arc<str> {
+    if let Some(s) = pool.get(text) {
+        return s.clone();
+    }
+    let s: Arc<str> = text.into();
+    pool.insert(s.clone());
+    s
+}
+pub fn read_file(path: &Path, from: i64, to: i64) -> Result<Vec<Activity>> {
+    let mut pool = HashSet::new();
+    read_file_intern(path, from, to, &mut pool)
+}
+fn read_file_intern(
+    path: &Path,
+    from: i64,
+    to: i64,
+    pool: &mut HashSet<Arc<str>>,
+) -> Result<Vec<Activity>> {
+    let c = open(path, true)?;
+    let tx = c.unchecked_transaction()?;
+    let rows = read_connection(&tx, from, to, pool, true)?;
+    tx.commit()?;
+    Ok(rows)
+}
+fn read_connection(
+    c: &Connection,
+    from: i64,
+    to: i64,
+    pool: &mut HashSet<Arc<str>>,
+    clip: bool,
+) -> Result<Vec<Activity>> {
+    let table: bool = c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='activity_youtube')",
+        [],
+        |r| r.get(0),
+    )?;
+    let metadata = table
+        && c.query_row("SELECT EXISTS(SELECT 1 FROM activity_youtube)", [], |r| {
+            r.get(0)
+        })?;
+    let sql = if metadata {
+        "SELECT a.id,start,end,app,title,domain,path,state,y.metadata FROM activity a LEFT JOIN activity_youtube y ON y.id=a.id WHERE end>?1 AND start<?2 ORDER BY start,end DESC"
+    } else {
+        "SELECT id,start,end,app,title,domain,path,state,NULL FROM activity WHERE end>?1 AND start<?2 ORDER BY start,end DESC"
+    };
+    let mut stmt = c.prepare(sql)?;
+    let mut query = stmt.query(params![from, to])?;
+    let mut rows = Vec::new();
+    while let Some(row) = query.next()? {
+        let youtube = if let Some(raw) = row.get::<_, Option<String>>(8)? {
+            let video: crate::youtube::Video = serde_json::from_str(&raw)?;
+            anyhow::ensure!(video.valid(), "Invalid YouTube activity metadata");
+            Some(Arc::new(video))
+        } else {
+            None
+        };
+        rows.push(Activity {
+            id: row.get(0)?,
+            start: if clip {
+                row.get::<_, i64>(1)?.max(from)
+            } else {
+                row.get(1)?
+            },
+            end: if clip {
+                row.get::<_, i64>(2)?.min(to)
+            } else {
+                row.get(2)?
+            },
+            app: intern(pool, row.get_ref(3)?.as_str()?),
+            title: intern(pool, row.get_ref(4)?.as_str()?),
+            domain: intern(pool, row.get_ref(5)?.as_str()?),
+            path: intern(pool, row.get_ref(6)?.as_str()?),
+            state: intern(pool, row.get_ref(7)?.as_str()?),
+            youtube,
+        });
+    }
+    Ok(rows)
+}
+pub fn normalize(mut rows: Vec<Activity>) -> Vec<Activity> {
+    rows.sort_unstable_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
+    let mut end = i64::MIN;
+    rows.retain_mut(|a| {
+        a.start = a.start.max(end);
+        if a.end <= a.start {
+            return false;
+        }
+        end = a.end;
+        true
+    });
+    rows
+}
+pub fn read(root: &Path, settings: &Settings, from: i64, to: i64, archives: bool) -> ReadResult {
+    let mut out = ReadResult::default();
+    let mut pool = HashSet::new();
+    let mut folders = vec![root.to_path_buf()];
+    if archives {
+        folders.extend(settings.archive_folders.iter().map(PathBuf::from));
+    }
+    folders.sort();
+    folders.dedup();
+    for folder in folders {
+        let files = match fs::read_dir(&folder) {
+            Ok(f) => f,
+            Err(e) => {
+                out.warnings
+                    .push(format!("Archive unavailable: {} ({e})", folder.display()));
+                continue;
+            }
+        };
+        for file in files
+            .filter_map(Result::ok)
+            .map(|f| f.path())
+            .filter(|p| p.extension().is_some_and(|s| s == "sqlite"))
+        {
+            let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+            if stem.len() == 7
+                && let Ok(date) =
+                    chrono::NaiveDate::parse_from_str(&format!("{stem}-01"), "%Y-%m-%d")
+            {
+                let start = date.and_hms_opt(0, 0, 0).unwrap().and_utc();
+                let next = if date.month() == 12 {
+                    chrono::NaiveDate::from_ymd_opt(date.year() + 1, 1, 1)
+                } else {
+                    chrono::NaiveDate::from_ymd_opt(date.year(), date.month() + 1, 1)
+                }
+                .unwrap()
+                .and_hms_opt(0, 0, 0)
+                .unwrap()
+                .and_utc();
+                if next.timestamp_millis() <= from || start.timestamp_millis() >= to {
+                    continue;
+                }
+            }
+            match read_file_intern(&file, from, to, &mut pool) {
+                Ok(rows) => out.rows.extend(rows),
+                Err(e) => out.warnings.push(format!(
+                    "{}: {e}",
+                    file.file_name().unwrap_or_default().to_string_lossy()
+                )),
+            }
+        }
+    }
+    out.rows = normalize(out.rows);
+    out
+}
+fn equivalent(a: &[Activity], b: &[Activity]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(a, b)| a.start == b.start && a.end == b.end && a.same_identity(b))
+}
+pub fn export(
+    root: &Path,
+    settings: &Settings,
+    from: i64,
+    to: i64,
+    dest: &Path,
+) -> Result<PathBuf> {
+    if from >= to {
+        bail!("Choose a valid date range")
+    }
+    let data = read(root, settings, from, to, false);
+    if !data.warnings.is_empty() {
+        bail!("Export stopped: {}", data.warnings.join("; "))
+    }
+    if data.rows.is_empty() {
+        bail!("No local activity in this date range")
+    }
+    let local = |t| {
+        chrono::DateTime::from_timestamp_millis(t)
+            .unwrap()
+            .with_timezone(&chrono::Local)
+            .format("%Y%m%d")
+            .to_string()
+    };
+    let dir = dest.join(format!(
+        "daymark-{}-{}-{}",
+        local(from),
+        local(to - 1),
+        &uuid::Uuid::new_v4().simple().to_string()[..8]
+    ));
+    fs::create_dir_all(&dir)?;
+    let sqlite = dir.join("activity.sqlite");
+    let mut c = open(&sqlite, false)?;
+    let tx = c.transaction()?;
+    for a in &data.rows {
+        put(&tx, a)?
+    }
+    tx.commit()?;
+    drop(c);
+    let check = read_file(&sqlite, from, to)?;
+    if !equivalent(&data.rows, &check) {
+        bail!("Archive verification failed; source data is unchanged")
+    }
+    let c = open(&sqlite, true)?;
+    let integrity: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+    if integrity != "ok" {
+        bail!("Archive integrity failed")
+    }
+    drop(c);
+    use std::io::Write;
+    let mut csv_file = fs::File::create(dir.join("activity.csv"))?;
+    csv_file.write_all(&[0xEF, 0xBB, 0xBF])?;
+    let mut csv = csv::Writer::from_writer(csv_file);
+    csv.write_record([
+        "start_utc",
+        "end_utc",
+        "seconds",
+        "app",
+        "domain",
+        "title",
+        "category",
+        "state",
+        "youtube_channel_id",
+        "youtube_channel",
+        "video_length_seconds",
+        "loop_enabled",
+        "restart_observed",
+        "app_display_name",
+    ])?;
+    fn safe(s: &str) -> String {
+        if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            format!("'{s}")
+        } else {
+            s.into()
+        }
+    }
+    for a in &data.rows {
+        let video = a.youtube.as_deref();
+        csv.write_record([
+            chrono::DateTime::from_timestamp_millis(a.start)
+                .unwrap()
+                .to_rfc3339(),
+            chrono::DateTime::from_timestamp_millis(a.end)
+                .unwrap()
+                .to_rfc3339(),
+            a.seconds().to_string(),
+            safe(&a.app),
+            safe(&a.domain),
+            safe(&a.title),
+            safe(settings.classify(a).category),
+            a.state.to_string(),
+            video.map(|v| safe(&v.channel_id)).unwrap_or_default(),
+            video.map(|v| safe(&v.channel_name)).unwrap_or_default(),
+            video
+                .and_then(|v| v.duration_seconds)
+                .map(|s| s.to_string())
+                .unwrap_or_default(),
+            video
+                .map(|v| v.loop_enabled.to_string())
+                .unwrap_or_default(),
+            video
+                .map(|v| v.restart_observed.to_string())
+                .unwrap_or_default(),
+            safe(&settings.display_app(&a.app)),
+        ])?
+    }
+    csv.flush()?;
+    fs::write(
+        dir.join("rules.json"),
+        serde_json::to_vec_pretty(&settings.rules)?,
+    )?;
+    let mut file = fs::File::open(&sqlite)?;
+    let mut sha = Sha256::new();
+    std::io::copy(&mut file, &mut sha)?;
+    let hash = format!("{:x}", sha.finalize());
+    fs::write(
+        dir.join("README.txt"),
+        format!(
+            "Daymark date-range archive\nUTC milliseconds: {from} to {to} (exclusive end)\nRecords: {}\nRecorded milliseconds: {}\nSHA256 activity.sqlite: {hash}\n\nStandard SQLite 3, schema version 1, compatible with Daymark. CSV includes the same data with spreadsheet formula escaping. rules.json preserves custom category rules. No expiry. Add this exact folder under Archives to reconnect it.\n",
+            data.rows.len(),
+            data.rows.iter().map(|a| a.end - a.start).sum::<i64>()
+        ),
+    )?;
+    Ok(dir)
+}
+/// Check the promised backup and exact date range before any source write.
+pub fn verify_archive(archive: &Path, from: i64, to: i64) -> Result<()> {
+    let receipt = fs::read_to_string(archive.join("README.txt"))
+        .context("A complete Daymark archive is required")?;
+    anyhow::ensure!(
+        receipt
+            .lines()
+            .any(|line| line == format!("UTC milliseconds: {from} to {to} (exclusive end)")),
+        "The backup covers a different date range"
+    );
+    let required = ["activity.csv", "rules.json"];
+    for name in required {
+        anyhow::ensure!(archive.join(name).is_file(), "Archive is missing {name}");
+    }
+    let expected = receipt
+        .lines()
+        .find_map(|line| line.strip_prefix("SHA256 activity.sqlite: "))
+        .context("The archive has no SQLite checksum")?;
+    let mut digest = Sha256::new();
+    std::io::copy(
+        &mut fs::File::open(archive.join("activity.sqlite"))?,
+        &mut digest,
+    )?;
+    anyhow::ensure!(
+        format!("{:x}", digest.finalize()) == expected,
+        "Archive checksum changed. Export again; nothing was removed"
+    );
+    Ok(())
+}
+
+pub fn remove_range(
+    root: &Path,
+    settings: &Settings,
+    from: i64,
+    to: i64,
+    archive: &Path,
+) -> Result<()> {
+    let _ = settings; // Removal concerns persisted records, independent of current rules.
+    verify_archive(archive, from, to)?;
+    let backed = read_file(&archive.join("activity.sqlite"), from, to)?;
+    let mut snapshots = Vec::new();
+    for file in fs::read_dir(root)?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|s| s == "sqlite"))
+    {
+        let rows = read_file(&file, from, to)?;
+        snapshots.push((file, rows));
+    }
+    snapshots.sort_by(|a, b| a.0.cmp(&b.0));
+    let source = normalize(
+        snapshots
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().cloned())
+            .collect(),
+    );
+    if !equivalent(&source, &backed) {
+        bail!("Source or archive changed. Export again; nothing was removed")
+    }
+    for (file, expected) in snapshots {
+        if expected.is_empty() {
+            continue;
+        }
+        remove_file_range(&file, &expected, from, to)?;
+    }
+    Ok(())
+}
+fn remove_file_range(file: &Path, expected: &[Activity], from: i64, to: i64) -> Result<()> {
+    let mut c = open(file, false)?;
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let overlaps = read_connection(&tx, from, to, &mut HashSet::new(), false)?;
+    let clipped: Vec<_> = overlaps
+        .iter()
+        .cloned()
+        .map(|mut a| {
+            a.start = a.start.max(from);
+            a.end = a.end.min(to);
+            a
+        })
+        .collect();
+    if !equivalent(expected, &clipped) {
+        bail!("Source changed before removal. Archive retained; this file was not modified")
+    }
+    for a in overlaps {
+        tx.execute("DELETE FROM activity WHERE id=?1", [&a.id])?;
+        if a.start < from {
+            let mut before = a.clone();
+            before.id = uuid::Uuid::new_v4().simple().to_string();
+            before.end = from;
+            put(&tx, &before)?
+        }
+        if a.end > to {
+            let mut after = a;
+            after.id = uuid::Uuid::new_v4().simple().to_string();
+            after.start = to;
+            put(&tx, &after)?
+        }
+    }
+    tx.commit()?;
+    c.execute_batch("VACUUM")?;
+    Ok(())
+}
+pub fn disk_size(root: &Path) -> u64 {
+    fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|f| f.path().extension().is_some_and(|s| s == "sqlite"))
+        .filter_map(|f| f.metadata().ok())
+        .map(|m| m.len())
+        .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> PathBuf {
+        let p = PathBuf::from(std::env::var_os("USERPROFILE").unwrap())
+            .join("agent-files/trash")
+            .join(format!(
+                "daymark-rust-test-{}",
+                uuid::Uuid::new_v4().simple()
+            ));
+        fs::create_dir_all(&p).unwrap();
+        p
+    }
+    #[test]
+    fn youtube_details_survive_export_and_both_removal_boundaries() {
+        let root = fixture();
+        let data = root.join("data");
+        let from = 3000;
+        let to = 5000;
+        let mut store = Store::new(data.clone()).unwrap();
+        let mut row = Activity::new(
+            1000,
+            8000,
+            "brave",
+            "Fictional video",
+            "youtube.com",
+            "",
+            "active",
+        );
+        row.youtube = Some(Arc::new(crate::youtube::Video {
+            channel_id: "UCabcdefghijklmnopqrstuv".into(),
+            channel_name: "Fictional channel".into(),
+            duration_seconds: Some(500),
+            loop_enabled: true,
+            restart_observed: true,
+        }));
+        store.append(row.clone()).unwrap();
+        drop(store);
+        let settings = Settings::default();
+        let archive = export(&data, &settings, from, to, &root).unwrap();
+        let exported = read_file(&archive.join("activity.sqlite"), from, to).unwrap();
+        assert_eq!(exported[0].youtube, row.youtube);
+        let csv = fs::read_to_string(archive.join("activity.csv")).unwrap();
+        assert!(csv.contains("Fictional channel,500,true,true"));
+        remove_range(&data, &settings, from, to, &archive).unwrap();
+        let remaining = read(&data, &settings, 0, 10000, false);
+        assert_eq!(remaining.rows.len(), 2);
+        assert!(remaining.rows.iter().all(|a| a.youtube == row.youtube));
+        assert_eq!((remaining.rows[0].end, remaining.rows[1].start), (from, to));
+        let c = open(&data.join("1970-01.sqlite"), true).unwrap();
+        assert_eq!(
+            c.query_row("SELECT COUNT(*) FROM activity_youtube", [], |r| r
+                .get::<_, u32>(0))
+                .unwrap(),
+            2
+        );
+    }
+    #[test]
+    fn concurrent_append_before_removal_is_preserved() {
+        let root = fixture();
+        let file = root.join("activity.sqlite");
+        let c = open(&file, false).unwrap();
+        put(
+            &c,
+            &Activity::new(1000, 2000, "Code", "first", "", "", "active"),
+        )
+        .unwrap();
+        let verified = read_file(&file, 0, 10000).unwrap();
+        put(
+            &c,
+            &Activity::new(
+                2000,
+                3000,
+                "Code",
+                "new after verification",
+                "",
+                "",
+                "active",
+            ),
+        )
+        .unwrap();
+        drop(c);
+        assert!(remove_file_range(&file, &verified, 0, 10000).is_err());
+        let retained = read_file(&file, 0, 10000).unwrap();
+        assert_eq!(retained.len(), 2);
+        assert_eq!(retained.iter().map(Activity::seconds).sum::<f64>(), 2.);
+    }
+    #[test]
+    fn export_remove_restore_boundary() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        let settings = Settings::default();
+        store
+            .append(Activity::new(
+                1000,
+                10000,
+                "Code",
+                "=formula",
+                "github.com",
+                "",
+                "active",
+            ))
+            .unwrap();
+        drop(store);
+        let archive = export(&root.join("data"), &settings, 3000, 7000, &root).unwrap();
+        assert_eq!(
+            read_file(&archive.join("activity.sqlite"), 0, 20000).unwrap()[0].seconds(),
+            4.
+        );
+        remove_range(&root.join("data"), &settings, 3000, 7000, &archive).unwrap();
+        let rows = read(&root.join("data"), &settings, 0, 20000, false).rows;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows.iter().map(Activity::seconds).sum::<f64>(), 5.);
+        let mut linked = settings;
+        linked
+            .archive_folders
+            .push(archive.to_string_lossy().into());
+        assert_eq!(
+            read(&root.join("data"), &linked, 0, 20000, true)
+                .rows
+                .iter()
+                .map(Activity::seconds)
+                .sum::<f64>(),
+            9.
+        );
+    }
+    #[test]
+    fn tampered_archive_rejected() {
+        let root = fixture();
+        let settings = Settings::default();
+        let mut store = Store::new(root.join("data")).unwrap();
+        store
+            .append(Activity::new(
+                1000, 5000, "Code", "private", "", "", "active",
+            ))
+            .unwrap();
+        drop(store);
+        let archive = export(&root.join("data"), &settings, 0, 10000, &root).unwrap();
+        let c = open(&archive.join("activity.sqlite"), false).unwrap();
+        c.execute("UPDATE activity SET title='changed'", [])
+            .unwrap();
+        drop(c);
+        assert!(remove_range(&root.join("data"), &settings, 0, 10000, &archive).is_err());
+        assert_eq!(
+            read(&root.join("data"), &settings, 0, 10000, false)
+                .rows
+                .len(),
+            1
+        )
+    }
+    #[test]
+    fn dedup_and_coalesce() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        for i in 0..100 {
+            store
+                .append(Activity::new(
+                    1000 + i * 2000,
+                    3000 + i * 2000,
+                    "Code",
+                    "same",
+                    "",
+                    "",
+                    "active",
+                ))
+                .unwrap()
+        }
+        drop(store);
+        let rows = read(&root.join("data"), &Settings::default(), 0, 500000, false).rows;
+        assert_eq!(rows.len(), 4);
+        let both = normalize([rows.clone(), rows].concat());
+        assert_eq!(both.iter().map(Activity::seconds).sum::<f64>(), 200.);
+    }
+    #[test]
+    fn month_rotation() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        let t = Utc
+            .with_ymd_and_hms(2026, 2, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        store
+            .append(Activity::new(
+                t - 2000,
+                t + 2000,
+                "vlc",
+                "film",
+                "",
+                "",
+                "active",
+            ))
+            .unwrap();
+        drop(store);
+        assert_eq!(fs::read_dir(root.join("data")).unwrap().count(), 2)
+    }
+    #[test]
+    fn source_change_blocks_removal() {
+        let root = fixture();
+        let settings = Settings::default();
+        let mut store = Store::new(root.join("data")).unwrap();
+        store
+            .append(Activity::new(1000, 5000, "Code", "first", "", "", "active"))
+            .unwrap();
+        let archive = export(&root.join("data"), &settings, 0, 10000, &root).unwrap();
+        store
+            .append(Activity::new(
+                5000, 7000, "Code", "second", "", "", "active",
+            ))
+            .unwrap();
+        store.reset();
+        assert!(remove_range(&root.join("data"), &settings, 0, 10000, &archive).is_err());
+        assert_eq!(
+            read(&root.join("data"), &settings, 0, 10000, false)
+                .rows
+                .iter()
+                .map(Activity::seconds)
+                .sum::<f64>(),
+            6.
+        );
+    }
+    #[test]
+    fn missing_or_corrupt_data_cannot_remove_history() {
+        let root = fixture();
+        let settings = Settings::default();
+        let mut store = Store::new(root.join("data")).unwrap();
+        store
+            .append(Activity::new(1000, 5000, "Code", "first", "", "", "active"))
+            .unwrap();
+        store.reset();
+        assert!(
+            remove_range(
+                &root.join("data"),
+                &settings,
+                0,
+                10000,
+                &root.join("missing")
+            )
+            .is_err()
+        );
+        fs::write(root.join("data/bad.sqlite"), "broken").unwrap();
+        assert!(export(&root.join("data"), &settings, 0, 10000, &root).is_err());
+    }
+    #[test]
+    fn old_history_and_unicode_round_trip() {
+        let root = fixture();
+        let settings = Settings::default();
+        let t = Utc
+            .with_ymd_and_hms(2001, 1, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        let mut store = Store::new(root.join("data")).unwrap();
+        store
+            .append(Activity::new(
+                t,
+                t + 5000,
+                "Code",
+                "Čitanje, Zagreb\n=not a formula",
+                "",
+                "",
+                "active",
+            ))
+            .unwrap();
+        drop(store);
+        let archive = export(&root.join("data"), &settings, t, t + 5000, &root).unwrap();
+        let row = read_file(&archive.join("activity.sqlite"), t, t + 5000).unwrap();
+        assert_eq!(row[0].title.as_ref(), "Čitanje, Zagreb\n=not a formula");
+    }
+    #[test]
+    fn full_range_removal_and_restart_can_record_again() {
+        let root = fixture();
+        let settings = Settings::default();
+        let mut store = Store::new(root.join("data")).unwrap();
+        store
+            .append(Activity::new(1000, 5000, "Code", "", "", "", "active"))
+            .unwrap();
+        store.reset();
+        let archive = export(&root.join("data"), &settings, 0, 10000, &root).unwrap();
+        remove_range(&root.join("data"), &settings, 0, 10000, &archive).unwrap();
+        assert!(
+            read(&root.join("data"), &settings, 0, 10000, false)
+                .rows
+                .is_empty()
+        );
+        store
+            .append(Activity::new(10000, 12000, "Code", "", "", "", "active"))
+            .unwrap();
+        assert_eq!(
+            read(&root.join("data"), &settings, 0, 20000, false)
+                .rows
+                .len(),
+            1
+        );
+    }
+}

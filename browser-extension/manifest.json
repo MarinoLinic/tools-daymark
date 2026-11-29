@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Daymark for YouTube",
+  "version": "0.1.0",
+  "description": "Send YouTube channel, video length, and repeat signals to Daymark on this PC.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsRRLpVKuko5JjtXh9qRO8aL6cQe8xJcxUyGdfYohKvkWzXm6ezb8e6jmbQ7aux7EAzb22X+249sn54WPzbUpgIteqplryaawiQxbHN/vN0qnnjHQwPExHCJ3Xp+teu8dEKPSHi9hXa4eBJ2HSrhfiKcKkCpYLWlOtpfR4Fw6JU59S5AkTm2/EDLnV+TKwHlRJuJEopxkTkS8P+BHHmEn6PP0eM+2UC3GT1MisiCD/zj4FDkUjIjoFudfwXGz78KnZW66X0DgCpYxzsDYQ2Jr1Am5T+AjKi5EWZVZaLT8EPiHml3DOfC7GnSecG1nk1rVdRzbVng7l+s1zyEpkl4n8QIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://www.youtube.com/*"
+  ],
+  "incognito": "not_allowed",
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}
