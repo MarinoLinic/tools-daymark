@@ -131,10 +131,22 @@ pub struct Classification<'a> {
 }
 impl Settings {
     pub fn root() -> PathBuf {
-        std::env::var_os("LOCALAPPDATA")
+        if let Some(path) = std::env::var_os("DAYMARK_DATA_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join("Daymark")
+            .filter(|p| p.is_absolute())
+        {
+            return path;
+        }
+        #[cfg(windows)]
+        let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        #[cfg(target_os = "macos")]
+        let base = std::env::home_dir().map(|home| home.join("Library/Application Support"));
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::home_dir().map(|home| home.join(".local/share")));
+        base.unwrap_or_else(std::env::temp_dir).join("Daymark")
     }
     pub fn load() -> Result<Self> {
         Self::load_from(&Self::root())

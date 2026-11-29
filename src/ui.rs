@@ -3273,6 +3273,10 @@ impl DaymarkUi {
     fn tracking_settings(&mut self, ui: &mut egui::Ui, p: Palette) -> bool {
         let mut changed = false;
         ui.label(RichText::new("Tracking").font(heading_font(18.)));
+        if !native::TRACKING_AVAILABLE {
+            ui.label("Live activity capture is currently available on Windows. Saved reports can be opened here.");
+            return false;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label("Idle after");
             changed |= ui
@@ -3356,13 +3360,16 @@ impl DaymarkUi {
         ui.add_space(6.);
         ui.label(RichText::new("Browser companion").font(heading_font(18.)));
         changed |= ui
-            .add_enabled_ui(self.settings.read_domains, |ui| {
-                check(
-                    ui,
-                    &mut self.settings.youtube_metadata,
-                    "Track YouTube video details in Brave",
-                )
-            })
+            .add_enabled_ui(
+                native::TRACKING_AVAILABLE && self.settings.read_domains,
+                |ui| {
+                    check(
+                        ui,
+                        &mut self.settings.youtube_metadata,
+                        "Track YouTube video details in Brave",
+                    )
+                },
+            )
             .inner
             .changed();
         ui.label(

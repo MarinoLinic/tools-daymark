@@ -6,6 +6,14 @@ Daymark is a local activity tracker for Windows. It records time spent in foregr
 
 ![Daymark Overview with fictional activity](docs/screenshots/workspace-overview.png)
 
+
+## Run Daymark from source
+
+Build the sibling executables with `cargo build --locked --bins`. Use `cargo run --locked --bin daymark` for the desktop and `cargo run --locked --bin daymark-cli -- --help` for reporting and scripting. The Linux and macOS source builds open saved Daymark reports and archives. The live collector, Windows sign-in setup, browser native messaging, and Spotify capture are Windows integrations.
+
+On macOS the default data location is `~/Library/Application Support/Daymark`. On Linux it is `$XDG_DATA_HOME/Daymark`, or `~/.local/share/Daymark` by default. Windows continues to use `%LOCALAPPDATA%/Daymark`. Set `DAYMARK_DATA_DIR` to an absolute directory to open a copied workspace. Use the CLI `--root` option for one-off commands. Keep real databases and exports outside the source checkout.
+
+
 ## Install from source
 
 On 64-bit Windows, install Rust 1.95 or newer and the Visual Studio Build Tools with the **Desktop development with C++** workload and Windows SDK. Install Git if you want a checkout you can update.

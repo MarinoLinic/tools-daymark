@@ -3,7 +3,7 @@ name = "daymark"
 version = "0.2.0"
 edition = "2024"
 license = "MIT"
-description = "Local-first Windows activity tracking and reports"
+description = "Local-first activity reporting and Windows activity capture"
 repository = "https://github.com/MarinoLinic/tools-daymark"
 rust-version = "1.95"
 build = "build.rs"
@@ -43,6 +43,8 @@ serde_json = "1"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 url = "2.5"
+
+[target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Media_Control", "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_WinRT", "Win32_UI_Accessibility", "Win32_System_Variant", "Win32_UI_Shell"] }
 windows-future = "0.3"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_DataExchange", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_System_SystemInformation", "Win32_Security"] }

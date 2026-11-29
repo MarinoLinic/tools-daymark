@@ -3,6 +3,7 @@ use std::{
     io::{self, Read, Write},
     sync::Arc,
 };
+#[cfg(windows)]
 use windows_sys::Win32::{
     System::DataExchange::COPYDATASTRUCT,
     UI::WindowsAndMessaging::{
@@ -13,6 +14,7 @@ use windows_sys::Win32::{
 pub const ORIGIN: &str = "chrome-extension://jhlhnhfibcfakgbnhpmfpaabnofkliki/";
 pub const WINDOW: &str = "Daymark background collector";
 pub const MAX_FRAME: usize = 2048;
+#[cfg(windows)]
 const COPY_TAG: usize = 0x59444d31;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +108,7 @@ impl Observation {
 }
 
 /// The COPYDATA buffer belongs to Windows for the duration of this message.
+#[cfg(windows)]
 pub unsafe fn receive(lparam: isize) -> Option<Message> {
     let data = unsafe { (lparam as *const COPYDATASTRUCT).as_ref()? };
     if data.dwData != COPY_TAG || data.lpData.is_null() || data.cbData as usize > MAX_FRAME {
@@ -115,6 +118,7 @@ pub unsafe fn receive(lparam: isize) -> Option<Message> {
     Message::parse(bytes)
 }
 
+#[cfg(windows)]
 fn forward(bytes: &[u8]) -> &'static str {
     let class: Vec<u16> = "DaymarkRustCollector".encode_utf16().chain([0]).collect();
     let window: Vec<u16> = WINDOW.encode_utf16().chain([0]).collect();
@@ -145,6 +149,11 @@ fn forward(bytes: &[u8]) -> &'static str {
             _ => "unavailable",
         }
     }
+}
+
+#[cfg(not(windows))]
+fn forward(_: &[u8]) -> &'static str {
+    "unavailable"
 }
 
 /// Chromium launches a one-message host for sendNativeMessage.

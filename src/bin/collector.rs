@@ -1,5 +1,6 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![allow(dead_code)] // The same small backend modules are shared with the reporting binary.
+#[cfg(windows)]
 #[path = "../background.rs"]
 mod background;
 #[path = "../collector.rs"]

@@ -1,5 +1,6 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod analysis;
+#[cfg(windows)]
 mod background;
 mod benchmark;
 #[allow(dead_code)]
@@ -20,12 +21,7 @@ mod youtube;
 fn main() {
     if let Err(error) = run() {
         let message = format!("{error:#}");
-        if let Some(root) = std::env::var_os("LOCALAPPDATA") {
-            let _ = std::fs::write(
-                std::path::PathBuf::from(root).join("Daymark/last-error.txt"),
-                &message,
-            );
-        }
+        let _ = std::fs::write(model::Settings::root().join("last-error.txt"), &message);
         eprintln!("{message}");
         if !std::env::args().any(|s| s.starts_with("--")) {
             rfd::MessageDialog::new()
@@ -85,9 +81,17 @@ fn run() -> anyhow::Result<()> {
         ));
     }
     if args.iter().any(|a| a == "--background") {
+        anyhow::ensure!(
+            native::TRACKING_AVAILABLE,
+            "Live activity capture is available on Windows only"
+        );
         return native::ensure_collector();
     }
     if let Some(i) = args.iter().position(|a| a == "--collector-probe") {
+        anyhow::ensure!(
+            native::TRACKING_AVAILABLE,
+            "Collector probes are available on Windows only"
+        );
         let root = std::path::PathBuf::from(
             args.get(i + 1)
                 .ok_or_else(|| anyhow::anyhow!("probe directory required"))?,

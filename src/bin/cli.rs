@@ -2,6 +2,7 @@
 #![allow(dead_code)] // Backend modules are also used by the reporting window and collector.
 #[path = "../analysis.rs"]
 mod analysis;
+#[cfg(windows)]
 #[path = "../background.rs"]
 mod background;
 #[path = "../collector.rs"]
