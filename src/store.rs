@@ -523,12 +523,10 @@ pub fn disk_size(root: &Path) -> u64 {
 mod tests {
     use super::*;
     fn fixture() -> PathBuf {
-        let p = PathBuf::from(std::env::var_os("USERPROFILE").unwrap())
-            .join("agent-files/trash")
-            .join(format!(
-                "daymark-rust-test-{}",
-                uuid::Uuid::new_v4().simple()
-            ));
+        let p = std::env::temp_dir().join(format!(
+            "daymark-rust-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         fs::create_dir_all(&p).unwrap();
         p
     }

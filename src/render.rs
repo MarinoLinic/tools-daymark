@@ -1649,12 +1649,10 @@ mod tests {
     }
     #[test]
     fn png_export_uses_real_png_dimensions_and_category_colors() {
-        let root = std::path::PathBuf::from(std::env::var_os("USERPROFILE").unwrap())
-            .join("agent-files/trash")
-            .join(format!(
-                "daymark-rust-png-{}",
-                uuid::Uuid::new_v4().simple()
-            ));
+        let root = std::env::temp_dir().join(format!(
+            "daymark-rust-png-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         std::fs::create_dir_all(&root).unwrap();
         let d = LocalDate::today();
         let t = chrono::Utc::now().timestamp_millis();

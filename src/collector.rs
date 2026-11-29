@@ -146,12 +146,10 @@ mod tests {
     use std::time::Instant;
     #[test]
     fn stale_pause_heartbeat_cannot_acknowledge_a_new_lease() {
-        let root = PathBuf::from(std::env::var_os("USERPROFILE").unwrap())
-            .join("agent-files/trash")
-            .join(format!(
-                "daymark-lease-test-{}",
-                uuid::Uuid::new_v4().simple()
-            ));
+        let root = std::env::temp_dir().join(format!(
+            "daymark-lease-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         fs::create_dir_all(&root).unwrap();
         let mut status = Health {
             status: "Paused".into(),

@@ -29,5 +29,4 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev pkg-config
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable check --locked --all-targets
-      - run: cargo +stable test --locked --lib
-        if: ${{ hashFiles('src/lib.rs') != '' }}
+      - run: cargo +stable test --locked --bin daymark-cli
