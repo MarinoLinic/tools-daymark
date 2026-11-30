@@ -82,3 +82,7 @@ try {
     }
     throw $failure
 }
+$installedShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Daymark.lnk'
+if (Test-Path -LiteralPath $installedShortcut -PathType Leaf) {
+    Copy-Item -LiteralPath $installedShortcut -Destination (Join-Path $PSScriptRoot 'Daymark.lnk') -Force
+}

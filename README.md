@@ -24,7 +24,7 @@ cd tools-daymark
 .\install.ps1
 ```
 
-The installer places the app, collector, CLI, and optional native browser host under `%LOCALAPPDATA%\Programs\Daymark`. It starts the collector and creates Windows shortcuts. Use the Daymark shortcut or `launch.cmd` to open the reports. The Windows GNU toolchain is also supported when GCC, windres, and ar are on PATH.
+The installer places the app, collector, CLI, and optional native browser host under `%LOCALAPPDATA%\Programs\Daymark`. It starts the collector and creates Windows shortcuts. Use **Daymark** from Desktop or Start, or open **Daymark.lnk** in the project folder. These shortcuts open the installed app directly. The Windows GNU toolchain is also supported when GCC, windres, and ar are on PATH.
 
 ## Reports
 

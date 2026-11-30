@@ -1,5 +1,7 @@
 # Daymark
 
+Windows shortcuts open the installed GUI executable directly. Keep builds in install.ps1 or developer commands. Keep the collector, CLI, and browser host separate from the daily GUI launch.
+
 ## Public source and private data
 
 Treat everything pushed to this GitHub repository as public. Review staged file names and content before every push. Keep real databases, exports, local settings and rename or exclusion rules, activity identifiers, screenshots of real activity, credentials, and machine-specific paths out of commits. Use fictional fixtures for screenshots, automated tests, issues, and documentation.

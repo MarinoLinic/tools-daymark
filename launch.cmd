@@ -1,7 +1,8 @@
 @echo off
-if exist "%LOCALAPPDATA%\Programs\Daymark\Daymark.exe" (
-  start "" "%LOCALAPPDATA%\Programs\Daymark\Daymark.exe"
-) else (
-  echo Run install.ps1 first to build and install Daymark.
-  pause
+setlocal
+set "APP=%LOCALAPPDATA%\Programs\Daymark\Daymark.exe"
+if not exist "%APP%" (
+    1>&2 echo Run install.ps1 to set up Daymark first.
+    exit /b 1
 )
+start "" "%APP%" %*
