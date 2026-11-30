@@ -503,24 +503,20 @@ fn workspace_sequence(directory: &Path, app: &mut DaymarkUi) -> Result<()> {
         pointer = match index {
             14 => category,
             47 => row,
+            97 => app
+                .probes
+                .get("inspector-close")
+                .context("Missing Close button")?
+                .center(),
             107 => settings,
             _ => pointer,
         };
         raw.events.push(egui::Event::PointerMoved(pointer));
-        if index == 75 || index == 107 {
+        if matches!(index, 75 | 97 | 107) {
             raw.events.push(button(pointer, true));
         }
-        if index == 76 || index == 108 {
+        if matches!(index, 76 | 98 | 108) {
             raw.events.push(button(pointer, false));
-        }
-        if index == 98 {
-            raw.events.push(egui::Event::Key {
-                key: egui::Key::Escape,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::NONE,
-            });
         }
         let output = ctx.run_ui(raw, |ui| app.draw(ui));
         match index {
@@ -538,7 +534,7 @@ fn workspace_sequence(directory: &Path, app: &mut DaymarkUi) -> Result<()> {
             ),
             98 => anyhow::ensure!(
                 app.details.is_none(),
-                "Escape did not close the detail window"
+                "Close did not dismiss the detail window"
             ),
             119 => anyhow::ensure!(
                 app.page == Page::Settings,
@@ -547,6 +543,16 @@ fn workspace_sequence(directory: &Path, app: &mut DaymarkUi) -> Result<()> {
             _ => {}
         }
         if (97..=106).contains(&index) {
+            let visible_width = app
+                .scroll_probe
+                .as_ref()
+                .context("Report vanished while closing details")?
+                .viewport
+                .width();
+            anyhow::ensure!(
+                (visible_width - original_width).abs() < 1.,
+                "Closing the right lane moved the Overview chart"
+            );
             close_widths.push(
                 app.probes
                     .get("inspector-visible")
@@ -614,13 +620,11 @@ fn workspace_sequence(directory: &Path, app: &mut DaymarkUi) -> Result<()> {
     anyhow::ensure!(
         close_widths
             .windows(2)
-            .all(|pair| pair[1] <= pair[0] && (pair[0] == 0. || pair[1] < pair[0]))
-            && close_widths.last() == Some(&0.)
-            && close_widths
-                .iter()
-                .rev()
-                .find(|&&width| width > 0.)
-                .is_some_and(|&width| width < 35.),
+            .skip(1) // Button release triggers the next paint.
+            .all(|pair| pair[1] <= pair[0]
+                && (pair[0] == 0. || pair[1] < pair[0])
+                && pair[0] - pair[1] < 74.)
+            && close_widths.last() == Some(&0.),
         "Inspector stalled or disappeared before reaching the edge: {close_widths:?}"
     );
     std::fs::write(

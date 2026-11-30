@@ -32,6 +32,14 @@ fn point_select<T: PartialEq>(
 }
 
 fn check(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
+    check_box(ui, value, label, false)
+}
+
+fn setting_check(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
+    check_box(ui, value, label, true)
+}
+
+fn check_box(ui: &mut egui::Ui, value: &mut bool, label: &str, full_row: bool) -> egui::Response {
     let p = Palette::new(!ui.visuals().dark_mode);
     let ink = if ui.is_enabled() { p.ink } else { p.muted };
     let text = ui.painter().layout(
@@ -40,7 +48,12 @@ fn check(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
         ink,
         (ui.available_width() - 34.).max(30.),
     );
-    let size = Vec2::new(text.size().x + 34., (text.size().y + 8.).max(30.));
+    let width = if full_row {
+        ui.available_width()
+    } else {
+        text.size().x + 34.
+    };
+    let size = Vec2::new(width, (text.size().y + 8.).max(30.));
     let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
     if response.clicked() {
         *value = !*value;
@@ -50,7 +63,9 @@ fn check(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
         egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *value, label)
     });
     let painter = ui.painter();
-    if response.hovered() && ui.is_enabled() {
+    if response.is_pointer_button_down_on() {
+        painter.rect_filled(rect, 6., p.selected);
+    } else if response.hovered() && ui.is_enabled() {
         painter.rect_filled(rect, 6., p.raised);
     }
     if response.has_focus() {
@@ -325,7 +340,6 @@ struct TableRow {
 struct DatabaseView {
     months: Vec<String>,
     month: String,
-    filter: String,
     offset: usize,
     page: database::Page,
     schema: Vec<String>,
@@ -610,6 +624,7 @@ pub struct DaymarkUi {
     rename_editor: Option<RenameDraft>,
     exclusion_editor: Option<ExclusionDraft>,
     database_limit: usize,
+    database_query: String,
     database_find_at: Option<Instant>,
     pub(crate) sql_tab: bool,
     pub(crate) sql: String,
@@ -690,6 +705,7 @@ impl DaymarkUi {
             rename_editor: None,
             exclusion_editor: None,
             database_limit: database::PAGE_SIZE,
+            database_query: String::new(),
             database_find_at: None,
             sql_tab: false,
             sql: "SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL;".into(),
@@ -1048,7 +1064,7 @@ impl DaymarkUi {
             && self.database.selected.is_none()
             && ctx.input(|input| input.key_pressed(egui::Key::Escape))
         {
-            self.dismiss_details();
+            self.dismiss_details(&ctx);
         }
         egui::Panel::left("sidebar")
             .exact_size(153.)
@@ -1083,7 +1099,7 @@ impl DaymarkUi {
                     response
                         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                     if response.clicked() && self.page != page {
-                        self.dismiss_details();
+                        self.dismiss_details(&ctx);
                         self.leaving_detail = None;
                         self.page = page;
                         self.preview = Preview::default();
@@ -1156,16 +1172,17 @@ impl DaymarkUi {
                 }
                 ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
                     let paused = self.paused;
-                    if ui
-                        .add_sized(
-                            [ui.available_width(), 35.],
-                            egui::Button::new(if paused {
-                                "Resume tracking"
-                            } else {
-                                "Pause tracking"
-                            }),
-                        )
-                        .clicked()
+                    if (native::TRACKING_AVAILABLE || self.proof)
+                        && ui
+                            .add_sized(
+                                [ui.available_width(), 35.],
+                                egui::Button::new(if paused {
+                                    "Resume tracking"
+                                } else {
+                                    "Pause tracking"
+                                }),
+                            )
+                            .clicked()
                         && !self.proof
                     {
                         if let Err(e) = collector::set_tracking_control(
@@ -1294,23 +1311,28 @@ impl DaymarkUi {
         self.record_dialog(&ctx);
         self.confirm_archive(&ctx);
     }
-    fn dismiss_details(&mut self) {
+    fn dismiss_details(&mut self, ctx: &egui::Context) {
         if let Some(panel) = self.details.take() {
             self.leaving_detail = self.motion.then_some(panel);
             self.pending_detail = None;
             self.detail_generation += 1;
+            // The close button is processed after drawing the inspector. Paint the
+            // first closing frame even if the pointer comes to rest on the button.
+            ctx.request_repaint();
         }
     }
 
     fn details_inspector(&mut self, ctx: &egui::Context, bounds: Rect) {
         let open = self.details.is_some();
         let progress = if self.motion {
-            ctx.animate_bool_with_time_and_easing(
+            let position = ctx.animate_bool_with_time(
                 egui::Id::unique("activity-inspector-motion"),
                 open,
-                0.22,
-                egui::emath::easing::cubic_in_out,
-            )
+                0.20,
+            );
+            // Apply one curve in either direction so a reversal starts at the
+            // current position. Keep velocity at the endpoints to avoid a stall.
+            position * (1.35 - 0.35 * position)
         } else if open {
             1.
         } else {
@@ -1365,7 +1387,13 @@ impl DaymarkUi {
                                 .color(p.muted),
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            close = ui.button("Close").clicked();
+                            let button = ui
+                                .button("Close")
+                                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                            if self.proof {
+                                self.probes.insert("inspector-close".into(), button.rect);
+                            }
+                            close = button.clicked();
                         });
                     });
                     ui.add_space(5.);
@@ -1450,7 +1478,7 @@ impl DaymarkUi {
             );
         }
         if open && close {
-            self.dismiss_details();
+            self.dismiss_details(ctx);
         } else if open && let Some((snapshot, request)) = inspect {
             self.open_details(snapshot, request);
         }
@@ -2841,8 +2869,7 @@ impl DaymarkUi {
         Ok(DatabaseView {
             months,
             month,
-            applied_filter: filter.clone(),
-            filter,
+            applied_filter: filter,
             offset,
             page,
             schema,
@@ -2898,92 +2925,113 @@ impl DaymarkUi {
         let busy = self.job.is_some();
         let mut load = None;
         let mut month = self.database.month.clone();
-        ui.add_enabled_ui(!busy, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let label = if month.is_empty() {
-                    "Select month"
-                } else {
-                    &month
-                };
-                egui::ComboBox::from_id_salt("db-month")
-                    .selected_text(label)
-                    .show_ui(ui, |ui| {
-                        for name in &self.database.months {
-                            if point_select(ui, &mut month, name.clone(), name).changed() {
-                                load = Some(0);
-                            }
-                        }
-                    })
-                    .response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                let field = ui.add(
-                    egui::TextEdit::singleline(&mut self.database.filter)
-                        .id_salt("db-find")
-                        .hint_text("Find app, title, or domain (Ctrl+F)")
-                        .desired_width(264.)
-                        .char_limit(64),
-                );
-                if self.database.selected.is_none()
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
-                {
-                    field.request_focus();
-                }
-                if field.changed() {
-                    let delay = Duration::from_millis(225);
-                    self.database_find_at = Some(Instant::now() + delay);
-                    ui.ctx().request_repaint_after(delay);
-                }
-                self.probes.insert("db-filter".into(), field.rect);
-                let refresh = ui.button("Load records");
-                self.probes.insert("db-load".into(), refresh.rect);
-                if refresh.clicked()
-                    || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                {
-                    load = Some(0);
-                }
-                egui::ComboBox::from_id_salt("db-page-size")
-                    .selected_text(format!("{} per page", self.database_limit))
-                    .show_ui(ui, |ui| {
-                        for size in [100, 250, 500, 1000, 2500, database::MAX_PAGE_SIZE] {
-                            if point_select(
-                                ui,
-                                &mut self.database_limit,
-                                size,
-                                format!("{size} per page"),
-                            )
-                            .changed()
-                            {
-                                load = Some(0);
-                            }
-                        }
-                    })
-                    .response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+        egui::Frame::new()
+            .fill(p.surface)
+            .stroke(Stroke::new(1., p.line))
+            .corner_radius(9)
+            .inner_margin(10)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_enabled_ui(!busy, |ui| {
+                        egui::ComboBox::from_id_salt("db-month")
+                            .selected_text(if month.is_empty() {
+                                "Select month"
+                            } else {
+                                &month
+                            })
+                            .show_ui(ui, |ui| {
+                                for name in &self.database.months {
+                                    if point_select(ui, &mut month, name.clone(), name).changed() {
+                                        load = Some(0);
+                                    }
+                                }
+                            })
+                            .response
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    });
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut self.database_query)
+                            .id_salt("db-find")
+                            .hint_text("Find app, title, or domain")
+                            .desired_width(251.)
+                            .char_limit(64),
+                    );
+                    if self.database.selected.is_none()
+                        && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
+                    {
+                        field.request_focus();
+                    }
+                    if field.changed() {
+                        let delay = Duration::from_millis(225);
+                        self.database_find_at = Some(Instant::now() + delay);
+                        ui.ctx().request_repaint_after(delay);
+                    }
+                    self.probes.insert("db-filter".into(), field.rect);
+                    let clear =
+                        ui.add_enabled(!self.database_query.is_empty(), egui::Button::new("Clear"));
+                    if clear.clicked() {
+                        self.database_query.clear();
+                        self.database_find_at = Some(Instant::now());
+                        field.request_focus();
+                    }
+                    let refresh = ui.add_enabled(!busy, egui::Button::new("Refresh"));
+                    self.probes.insert("db-load".into(), refresh.rect);
+                    if refresh.clicked()
+                        || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    {
+                        self.database_find_at = Some(Instant::now());
+                        field.request_focus();
+                    }
+                    ui.add_enabled_ui(!busy, |ui| {
+                        egui::ComboBox::from_id_salt("db-page-size")
+                            .selected_text(format!("{} per page", self.database_limit))
+                            .show_ui(ui, |ui| {
+                                for size in [100, 250, 500, 1000, 2500, database::MAX_PAGE_SIZE] {
+                                    if point_select(
+                                        ui,
+                                        &mut self.database_limit,
+                                        size,
+                                        format!("{size} per page"),
+                                    )
+                                    .changed()
+                                    {
+                                        load = Some(0);
+                                    }
+                                }
+                            })
+                            .response
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    });
+                });
+                ui.horizontal_wrapped(|ui| {
+                    let count = self.database.page.rows.len();
+                    let offset = self.database.offset;
+                    let next = self.database.page.next_offset;
+                    let updating = busy || self.database_find_at.is_some();
+                    if ui
+                        .add_enabled(!updating && offset > 0, egui::Button::new("Newer"))
+                        .clicked()
+                    {
+                        load = Some(offset.saturating_sub(self.database.limit));
+                    }
+                    if ui
+                        .add_enabled(!updating && next.is_some(), egui::Button::new("Older"))
+                        .clicked()
+                    {
+                        load = next;
+                    }
+                    let status = if updating {
+                        "Updating records…".into()
+                    } else if count > 0 {
+                        format!("Rows {}–{}", offset + 1, offset + count)
+                    } else {
+                        "0 records".into()
+                    };
+                    ui.label(RichText::new(status).color(p.muted));
+                });
             });
-            ui.horizontal_wrapped(|ui| {
-                let count = self.database.page.rows.len();
-                let offset = self.database.offset;
-                let next = self.database.page.next_offset;
-                if ui
-                    .add_enabled(offset > 0, egui::Button::new("Newer"))
-                    .clicked()
-                {
-                    load = Some(offset.saturating_sub(self.database.limit));
-                }
-                if ui
-                    .add_enabled(next.is_some(), egui::Button::new("Older"))
-                    .clicked()
-                {
-                    load = next;
-                }
-                if count > 0 {
-                    ui.label(format!("Rows {}–{}", offset + 1, offset + count));
-                }
-                if busy {
-                    ui.label("Loading records…");
-                }
-            });
-        });
+        ui.add_space(5.);
         if self.database_find_at.is_some_and(|at| Instant::now() >= at) && !busy {
             load = Some(0);
         }
@@ -2991,7 +3039,7 @@ impl DaymarkUi {
             self.database_find_at = None;
             if !self.proof {
                 let filter = if offset == 0 {
-                    &self.database.filter
+                    &self.database_query
                 } else {
                     &self.database.applied_filter
                 };
@@ -3056,29 +3104,24 @@ impl DaymarkUi {
                             .single()
                             .map(|stamp| stamp.format("%b %d, %H:%M:%S").to_string())
                             .unwrap_or_default();
-                        table_row(ui, RULE_ROW_HEIGHT, |ui| {
-                            ui.set_min_width(ui.available_width());
-                            left_cell(ui, 110., 32., RichText::new(start).color(p.muted));
-                            left_cell(ui, 72., 32., RichText::new(model::duration(row.seconds())));
-                            let summary = if !row.title.is_empty() {
-                                row.title.as_ref()
-                            } else {
-                                row.domain.as_ref()
-                            };
-                            let label = if summary.is_empty() {
-                                row.app.to_string()
-                            } else {
-                                format!("{}  ·  {summary}", row.app)
-                            };
-                            let response =
-                                ui.add(egui::Button::selectable(false, label).truncate());
-                            if i == 0 {
-                                self.probes.insert("db-first-row".into(), response.rect);
-                            }
-                            if response.clicked() {
-                                self.database.selected = Some(i);
-                            }
-                        });
+                        let summary = if !row.title.is_empty() {
+                            row.title.as_ref()
+                        } else {
+                            row.domain.as_ref()
+                        };
+                        let label = if summary.is_empty() {
+                            row.app.to_string()
+                        } else {
+                            format!("{}  ·  {summary}", row.app)
+                        };
+                        let response =
+                            database_row(ui, p, &start, &model::duration(row.seconds()), &label);
+                        if i == 0 {
+                            self.probes.insert("db-first-row".into(), response.rect);
+                        }
+                        if response.clicked() {
+                            self.database.selected = Some(i);
+                        }
                     }
                 },
             );
@@ -3249,13 +3292,17 @@ impl DaymarkUi {
                 let mut changed = false;
                 if ui.available_width() >= 760. {
                     ui.columns(2, |columns| {
-                        changed |= self.tracking_settings(&mut columns[0], p);
-                        changed |= self.presentation_settings(&mut columns[1], p);
+                        changed |= settings_surface(&mut columns[0], p, |ui| {
+                            self.tracking_settings(ui, p)
+                        });
+                        changed |= settings_surface(&mut columns[1], p, |ui| {
+                            self.presentation_settings(ui, p)
+                        });
                     });
                 } else {
-                    changed |= self.tracking_settings(ui, p);
+                    changed |= settings_surface(ui, p, |ui| self.tracking_settings(ui, p));
                     ui.add_space(14.);
-                    changed |= self.presentation_settings(ui, p);
+                    changed |= settings_surface(ui, p, |ui| self.presentation_settings(ui, p));
                 }
                 if changed {
                     self.save_settings();
@@ -3273,7 +3320,7 @@ impl DaymarkUi {
     fn tracking_settings(&mut self, ui: &mut egui::Ui, p: Palette) -> bool {
         let mut changed = false;
         ui.label(RichText::new("Tracking").font(heading_font(18.)));
-        if !native::TRACKING_AVAILABLE {
+        if !native::TRACKING_AVAILABLE && !self.proof {
             ui.label("Live activity capture is currently available on Windows. Saved reports can be opened here.");
             return false;
         }
@@ -3285,15 +3332,16 @@ impl DaymarkUi {
             ui.label("minutes without input");
         });
         let before = self.startup;
-        if check(ui, &mut self.startup, "Start in the tray when I sign in").changed()
+        if setting_check(ui, &mut self.startup, "Start in the tray when I sign in").changed()
             && !self.proof
             && let Err(error) = native::set_startup(self.startup)
         {
             self.startup = before;
             self.notice = error.to_string();
         }
-        changed |= check(ui, &mut self.settings.store_titles, "Save window titles").changed();
-        changed |= check(
+        changed |=
+            setting_check(ui, &mut self.settings.store_titles, "Save window titles").changed();
+        changed |= setting_check(
             ui,
             &mut self.settings.read_domains,
             "Read domains from the browser address bar",
@@ -3306,7 +3354,7 @@ impl DaymarkUi {
                     .color(p.muted),
             );
         }
-        changed |= check(
+        changed |= setting_check(
             ui,
             &mut self.settings.background_playback,
             "Track Spotify playback in the background",
@@ -3317,7 +3365,7 @@ impl DaymarkUi {
         ui.separator();
         ui.add_space(6.);
         ui.label(RichText::new("Privacy").font(heading_font(18.)));
-        let response = check(
+        let response = setting_check(
             ui,
             &mut self.settings.skip_known_websites,
             "Skip known websites",
@@ -3331,7 +3379,7 @@ impl DaymarkUi {
         if manage.clicked() {
             self.exclusion_editor = Some(ExclusionDraft::default());
         }
-        changed |= check(
+        changed |= setting_check(
             ui,
             &mut self.settings.skip_sensitive_apps,
             "Skip password managers and security prompts",
@@ -3349,7 +3397,7 @@ impl DaymarkUi {
 
     fn presentation_settings(&mut self, ui: &mut egui::Ui, p: Palette) -> bool {
         ui.label(RichText::new("Appearance").font(heading_font(18.)));
-        let response = check(ui, &mut self.settings.light_mode, "Light mode");
+        let response = setting_check(ui, &mut self.settings.light_mode, "Light mode");
         self.probes.insert("light-mode".into(), response.rect);
         let mut changed = response.changed();
         if changed {
@@ -3361,9 +3409,9 @@ impl DaymarkUi {
         ui.label(RichText::new("Browser companion").font(heading_font(18.)));
         changed |= ui
             .add_enabled_ui(
-                native::TRACKING_AVAILABLE && self.settings.read_domains,
+                (native::TRACKING_AVAILABLE || self.proof) && self.settings.read_domains,
                 |ui| {
-                    check(
+                    setting_check(
                         ui,
                         &mut self.settings.youtube_metadata,
                         "Track YouTube video details in Brave",
@@ -3402,6 +3450,89 @@ impl DaymarkUi {
         }
         changed
     }
+}
+
+fn database_row(
+    ui: &mut egui::Ui,
+    p: Palette,
+    start: &str,
+    duration: &str,
+    label: &str,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), RULE_ROW_HEIGHT),
+        Sense::click(),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!("{label}, {start}, {duration}"),
+        )
+    });
+    let paint = ui.painter();
+    if response.hovered() || response.is_pointer_button_down_on() {
+        paint.rect_filled(rect, 5., p.raised);
+    }
+    if response.has_focus() {
+        paint.rect_stroke(
+            rect,
+            5.,
+            Stroke::new(1., p.accent),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let y = rect.center().y;
+    let font = FontId::proportional(13.);
+    paint.text(
+        egui::pos2(rect.left(), y),
+        Align2::LEFT_CENTER,
+        start,
+        font.clone(),
+        p.muted,
+    );
+    paint.text(
+        egui::pos2(rect.left() + 120., y),
+        Align2::LEFT_CENTER,
+        duration,
+        font.clone(),
+        p.ink,
+    );
+    paint.text(
+        egui::pos2(rect.right() - 9., y),
+        Align2::RIGHT_CENTER,
+        "›",
+        font.clone(),
+        p.muted,
+    );
+    let mut job =
+        egui::text::LayoutJob::simple(label.into(), font, p.ink, (rect.width() - 230.).max(1.));
+    job.wrap.max_rows = 1;
+    let name = paint.layout_job(job);
+    paint.galley(
+        egui::pos2(rect.left() + 202., y - name.size().y / 2.),
+        name,
+        p.ink,
+    );
+    paint.hline(rect.x_range(), rect.bottom(), Stroke::new(1., p.line));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn settings_surface<T>(
+    ui: &mut egui::Ui,
+    p: Palette,
+    content: impl FnOnce(&mut egui::Ui) -> T,
+) -> T {
+    egui::Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1., p.line))
+        .corner_radius(10)
+        .inner_margin(14)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            content(ui)
+        })
+        .inner
 }
 
 impl eframe::App for DaymarkUi {
@@ -4228,6 +4359,54 @@ pub fn paint_chart(
 #[cfg(test)]
 mod report_tests {
     use super::*;
+
+    #[test]
+    fn database_search_keeps_focus_and_draft_during_load() {
+        let mut app = DaymarkUi::fixture(PathBuf::from("daymark-test-fixture"));
+        app.proof = false;
+        app.last_health = Instant::now();
+        app.page = Page::Data;
+        app.database.initialized = true;
+        app.database_query = "current".into();
+        let (worker, receiver) = mpsc::channel();
+        app.job = Some(receiver);
+        let ctx = egui::Context::default();
+        let frame = |events| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1240., 800.))),
+            focused: true,
+            events,
+            ..Default::default()
+        };
+        let step = |app: &mut DaymarkUi, events| {
+            let mut output = ctx.run_ui(frame(events), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        step(&mut app, vec![]);
+        step(
+            &mut app,
+            vec![egui::Event::Key {
+                key: egui::Key::F,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+        );
+        assert!(ctx.memory(|m| m.focused().is_some()));
+        step(&mut app, vec![egui::Event::Text(" new".into())]);
+        assert_eq!(app.database_query, "current new");
+        worker
+            .send(Job::Database(DatabaseView {
+                applied_filter: "current".into(),
+                initialized: true,
+                ..Default::default()
+            }))
+            .unwrap_or_else(|_| panic!("Could not send synthetic database result"));
+        app.poll(&ctx);
+        assert_eq!(app.database.applied_filter, "current");
+        assert_eq!(app.database_query, "current new");
+        assert!(app.database_find_at.is_some());
+    }
 
     #[test]
     fn live_refresh_does_not_invalidate_a_month_load_in_progress() {

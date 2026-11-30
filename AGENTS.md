@@ -6,7 +6,7 @@ Treat everything pushed to this GitHub repository as public. Review staged file 
 
 Windows runtime data lives under `%LOCALAPPDATA%/Daymark`, including captured activity, settings, and the custom SQL workspace. Use the ignored `.local/` folder or an external review directory for fixtures and exports. Check ignores for new storage paths and publish only reviewed refs. Never push old recovery bundles, checkpoint refs, or the complete local object store.
 
-The desktop and optional Brave extension share this repository. Start with README, docs/DEVELOPMENT.md, docs/CLI.md, and browser-extension/README.md. The Data page reads the original activity schema. Author custom schemas only in the separate local SQL workspace. Keep both raw and display app names available, and preserve verified copy and move behavior.
+The desktop and optional Brave extension share this repository. Start with README, docs/DEVELOPMENT.md, docs/CLI.md, and browser-extension/README.md. The Data page reads the original activity schema. Keep the editable filter separate from the last applied query so a completed database job cannot overwrite text or steal focus. Author custom schemas only in the separate local SQL workspace. Keep both raw and display app names available, and preserve verified copy and move behavior.
 
 The opt-in Daymark for YouTube extension can read the current regular Brave watch player's uploader, length and repeat signals. Require a matching foreground window and transient video ID. Store only the channel name/ID, length and flags beside the activity row. Keep playback restarts distinct from the loop switch. The browser integration remains off by default and preserves existing schemas, archive verification and exclusion behavior.
 

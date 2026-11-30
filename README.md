@@ -28,7 +28,7 @@ The installer places the app, collector, CLI, and optional native browser host u
 
 ## Reports
 
-- **Overview** shows the day's activity by hour and category. Hover a row for a preview or click a chart segment or breakdown row to inspect the underlying activity.
+- **Overview** shows the day's activity by hour and category. Hover a row for a preview or click a chart segment or breakdown row to inspect the underlying activity. Close the inspector with its button or Escape. The Overview chart stays in place.
 - **Activity** shows apps, windows, and the chronological timeline. Use a details-cell menu to create a rule from a recorded app, website, or YouTube channel.
 - **Usage** expands app, website, and category totals into their component records.
 - **Charts** can save a branded PNG. Check the date, category, and labels before sharing it.
@@ -38,7 +38,7 @@ The installer places the app, collector, CLI, and optional native browser host u
 
 ## Database and archives
 
-**Data** reads the active monthly SQLite files. Choose a month, search by app, title, or domain, open a record, or copy its original fields as JSON. Choose up to 5,000 records per page. Ctrl+F searches the selected month. The activity schema is available on the same page. **SQL workspace** runs your own schema and queries in a separate local SQLite file.
+**Data** reads the active monthly SQLite files. Choose a month, search by app, title, or domain, open a record, or copy its original fields as JSON. Choose up to 5,000 records per page. Ctrl+F focuses the search for the selected month, and you can keep typing while an earlier search loads. Click anywhere on a row to inspect its original saved fields. The activity schema is available on the same page. **SQL workspace** runs your own schema and queries in a separate local SQLite file.
 
 **Archives** lets you choose an inclusive range of local calendar days and a destination. **Copy dates to archive** creates a verified SQLite and CSV copy. **Move dates to archive** does the same, then asks whether to remove the matching intervals from the working database. Daymark checks the archive and rechecks the source before removal. The remaining portions of records that cross the selected boundary stay in the working database. Connect an exported folder again under **Archives** to include that range in reports. The CSV is also suitable for a spreadsheet.
 
@@ -49,6 +49,8 @@ The installer places the app, collector, CLI, and optional native browser host u
 ## Privacy
 
 Activity lives under `%LOCALAPPDATA%\Daymark`. Daymark has no account, telemetry, or cloud sync. The collector stores foreground app names and interval times, with optional window titles and browser domains. It records a browser domain when it can read the supported browser's address bar. It does not save full browser addresses. Settings can skip known sensitive websites, including adult sites and password vaults, plus password manager apps and security prompts. Add or remove your own website exclusions in Settings. Domain exclusions depend on detecting the domain and do not cover every website or browser. When that privacy setting is on, recognized browser activity without a detected domain records the app without its window title. Pause tracking when you need a complete break in collection. Changing a rule does not delete saved activity. Raw data and exports can contain personal titles, paths, and website information.
+
+![Tracking, privacy, and appearance controls](docs/screenshots/settings.png)
 
 The optional Brave companion is off until you enable it in Daymark and grant YouTube access in Brave. When a regular YouTube watch tab matches the foreground window, Daymark can add uploader, video length, loop, and observed restart details. A restart can be manual. See the [optional Brave extension setup](browser-extension/README.md). Both the desktop and extension source live in this repository.
 
@@ -65,6 +67,6 @@ cargo test --locked
 cargo build --locked --release
 ```
 
-Run `daymark.exe --workspace-review <new-folder>` for fictional renders and pointer/keyboard replay. See [development and validation](docs/DEVELOPMENT.md) for isolated data, the collector, and release checks.
+Run `cargo run --locked --bin daymark -- --workspace-review <new-folder>` for fictional renders and pointer/keyboard replay. See [development and validation](docs/DEVELOPMENT.md) for isolated data, the collector, and release checks.
 
 [MIT license](LICENSE)
