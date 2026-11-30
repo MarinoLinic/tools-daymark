@@ -4,57 +4,62 @@ const check = document.querySelector("#check");
 const state = document.querySelector("#state");
 const details = document.querySelector("#details");
 let granted = false;
+let working = false;
 
-async function update(type = "status") {
-  access.disabled = true;
-  check.disabled = true;
+const states = {
+  off: ["YouTube access is off", "Allow access to add the channel, video length, and repeat details to Daymark."],
+  ready: ["Daymark is ready", "Details stay on this PC. Brave private windows are excluded."],
+  disabled: ["Enable YouTube details in Daymark Settings", "Turn on browser domain reading, then enable YouTube video details in Daymark."],
+  unavailable: ["Daymark bridge unavailable", "Install Daymark and run the bridge setup. Then check the connection again."],
+};
+
+function show(id) {
+  state.dataset.connection = id;
+  [state.textContent, details.textContent] = states[id];
+}
+
+// Keep the focused button in place while asynchronous access and connection
+// checks run. Suppress repeated clicks without moving focus into the popup.
+async function update(action = "status") {
+  if (working || (action === "refresh" && !granted)) return;
+  working = true;
+  access.setAttribute("aria-disabled", "true");
+  check.setAttribute("aria-disabled", "true");
   try {
+    let type = action;
+    if (action === "toggle") {
+      if (granted) {
+        await chrome.permissions.remove(scope);
+        type = "status";
+      } else {
+        type = await chrome.permissions.request(scope) ? "enable" : "status";
+      }
+    }
     granted = await chrome.permissions.contains(scope);
-    access.textContent = granted ? "Remove YouTube access" : "Allow YouTube access";
     if (!granted) {
-      state.dataset.connection = "off";
-      state.textContent = "YouTube access is off";
-      details.textContent = "Allow access to add channel, video length, and repeat details to Daymark.";
+      show("off");
       return;
     }
     const reply = await chrome.runtime.sendMessage({ type });
-    state.dataset.connection = reply?.state ?? "unavailable";
-    state.textContent = {
-      ready: "Daymark is ready",
-      disabled: "Enable YouTube details in Daymark Settings",
-      unavailable: "Daymark bridge unavailable",
-    }[reply?.state] ?? "Daymark bridge unavailable";
-    details.textContent = {
-      ready: "Details stay on this PC. Brave private windows are excluded.",
-      disabled: "Turn on browser domain reading, then enable YouTube video details in Daymark.",
-      unavailable: "Install Daymark and run the bridge setup. Then check the connection again.",
-    }[reply?.state] ?? "Use the setup guide to connect to Daymark.";
+    show(Object.hasOwn(states, reply?.state) ? reply.state : "unavailable");
   } catch {
-    state.dataset.connection = "unavailable";
-    state.textContent = "Daymark bridge unavailable";
+    show("unavailable");
+    if (action === "toggle") {
+      state.textContent = "Could not change YouTube access";
+      details.textContent = "Check Brave's extension permissions and try again.";
+    }
   } finally {
+    working = false;
     access.disabled = false;
     check.disabled = !granted;
+    access.removeAttribute("aria-disabled");
+    check.removeAttribute("aria-disabled");
+    access.textContent = granted ? "Remove YouTube access" : "Allow YouTube access";
+    access.classList.toggle("primary", !granted);
+    check.classList.toggle("primary", granted);
   }
 }
 
-access.addEventListener("click", async () => {
-  access.disabled = true;
-  check.disabled = true;
-  try {
-    if (granted) {
-      await chrome.permissions.remove(scope);
-      await update();
-    } else {
-      const allowed = await chrome.permissions.request(scope);
-      await update(allowed ? "enable" : "status");
-    }
-  } catch {
-    state.dataset.connection = "unavailable";
-    state.textContent = "Could not change YouTube access";
-    access.disabled = false;
-    check.disabled = !granted;
-  }
-});
+access.addEventListener("click", () => update("toggle"));
 check.addEventListener("click", () => update("refresh"));
 void update();

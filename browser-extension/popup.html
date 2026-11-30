@@ -6,11 +6,15 @@
 <link rel="stylesheet" href="popup.css">
 <main>
   <header><img src="icons/48.png" alt=""><h1>Daymark for YouTube</h1></header>
-  <p id="state" role="status">Checking connection…</p>
-  <p id="details" class="description">Share the channel, video length, and repeat signals with Daymark on this PC.</p>
-  <button id="access" type="button" disabled>Allow YouTube access</button>
-  <button id="check" class="secondary" type="button" disabled>Check connection</button>
-  <a class="setup" target="_blank" rel="noreferrer" href="https://github.com/MarinoLinic/tools-daymark/tree/main/browser-extension">Setup guide</a>
+  <section class="connection" aria-labelledby="state">
+    <p id="state" role="status" data-connection="checking">Checking connection…</p>
+    <p id="details">Share the current channel, video length, and repeat details with Daymark.</p>
+  </section>
+  <div class="actions">
+    <button id="access" type="button" disabled>Allow YouTube access</button>
+    <button id="check" type="button" disabled>Check connection</button>
+  </div>
+  <footer><a class="setup" target="_blank" rel="noreferrer" href="https://github.com/MarinoLinic/tools-daymark/tree/main/browser-extension">Setup guide<span aria-hidden="true"> ↗</span></a></footer>
 </main>
 <script type="module" src="popup.js"></script>
 </html>

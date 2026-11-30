@@ -17,7 +17,7 @@ async function run(extension, profile, callback) {
   const context = await chromium.launchPersistentContext(path.join(output, profile), {
     executablePath: browser,
     headless: true,
-    viewport: { width: 322, height: 310 },
+    viewport: { width: 344, height: 310 },
     args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension,
       "--no-first-run", "--disable-background-networking"],
   });
@@ -31,8 +31,9 @@ async function run(extension, profile, callback) {
   }
 }
 
-async function popup(context, worker, expected, name) {
+async function popup(context, worker, expected, name, theme = "light") {
   const page = await context.newPage();
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await page.goto(new URL("/popup.html", worker.url()).href);
   try {
     await page.getByRole("status").getByText(expected, { exact: true }).waitFor({ timeout: 10000 });
@@ -112,7 +113,7 @@ async function expectMessage(worker, id, flags = {}) {
         id: "daymark-youtube", matches: ["https://www.youtube.com/*"], js: ["watch.js"],
       }]);
     });
-    await popup(context, worker, "Daymark is ready", "brave-bridge-ready-fixture.png");
+    await popup(context, worker, "Daymark is ready", "brave-bridge-ready-fixture.png", "dark");
     await context.route("https://www.youtube.com/**", route => {
       const request = new URL(route.request().url());
       return route.fulfill({ contentType: "text/html", body: html(request.searchParams.get("v")) });
@@ -121,6 +122,10 @@ async function expectMessage(worker, id, flags = {}) {
     await page.bringToFront();
     await page.goto("https://www.youtube.com/watch?v=" + first);
     const observation = await expectMessage(worker, first, { durationSeconds: 500 });
+    await page.waitForTimeout(1100);
+    assert.equal((await worker.evaluate(() => globalThis.messages)).filter(
+      message => message.type === "video" && message.videoId === first).length, 1,
+      "The metadata fallback should not start a second native transfer after a good sample.");
     assert.deepEqual(Object.keys(observation.video).sort(), [
       "channelId", "channelName", "durationSeconds", "loopEnabled", "restartObserved",
     ]);

@@ -2,6 +2,7 @@ const host = "com.marin.daymark_youtube";
 const origin = "https://www.youtube.com";
 const scope = { origins: [origin + "/*"] };
 const scriptId = "daymark-youtube";
+let permission = chrome.permissions.contains(scope);
 
 function videoId(url) {
   try {
@@ -24,10 +25,10 @@ async function send(message) {
 
 async function activeSender(sender, id) {
   if (sender.frameId !== 0 || !sender.tab || sender.tab.incognito ||
-      sender.origin !== origin) return false;
+      sender.origin !== origin || !(await permission)) return false;
   const tab = await chrome.tabs.get(sender.tab.id);
   const window = await chrome.windows.get(tab.windowId);
-  return tab.active && window.focused && videoId(tab.url) === id;
+  return tab.active && !tab.incognito && window.focused && videoId(tab.url) === id;
 }
 
 // Read an uploader and video ID from the same player response. The address
@@ -52,6 +53,9 @@ function readUploader(expectedId) {
 }
 
 let sequence = 0;
+let arrival = 0;
+let latestAccepted = 0;
+let activeScope = 0;
 let busy = false;
 let pending;
 let lastSent;
@@ -78,7 +82,7 @@ async function drain() {
         continue;
       }
       const key = sender.tab.id + ":" + message.videoId;
-      if (uploader?.key !== key) {
+      if (uploader?.key !== key || (message.retry && uploader.durationSeconds === null)) {
         const status = await send({ type: "status" });
         if (status.state !== "ready" || generation !== sequence) continue;
         const [{ result }] = await chrome.scripting.executeScript({
@@ -117,7 +121,7 @@ async function drain() {
 }
 
 async function refreshActive() {
-  if (!(await chrome.permissions.contains(scope))) return;
+  if (!(await permission)) return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (tab && videoId(tab.url)) {
     try {
@@ -132,6 +136,7 @@ async function refreshActive() {
 
 function clearActive() {
   sequence += 1;
+  activeScope += 1;
   pending = undefined;
   if (!lastSent && !uploader) return;
   lastSent = undefined;
@@ -148,7 +153,11 @@ chrome.windows.onFocusChanged.addListener(id => {
   clearActive();
   if (id !== chrome.windows.WINDOW_ID_NONE) void refreshActive().catch(() => {});
 });
+chrome.permissions.onAdded.addListener(() => {
+  permission = chrome.permissions.contains(scope);
+});
 chrome.permissions.onRemoved.addListener(() => {
+  permission = chrome.permissions.contains(scope);
   clearActive();
   void chrome.scripting.unregisterContentScripts({ ids: [scriptId] }).catch(() => {});
 });
@@ -156,7 +165,10 @@ chrome.permissions.onRemoved.addListener(() => {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.url === chrome.runtime.getURL("popup.html")) {
     (async () => {
-      if (message.type === "enable" && await chrome.permissions.contains(scope)) {
+      if (!["status", "enable", "refresh"].includes(message.type)) return respond({ state: "unavailable" });
+      permission = chrome.permissions.contains(scope);
+      if (!(await permission)) return respond({ state: "off" });
+      if (message.type === "enable") {
         const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [scriptId] });
         if (!existing.length) {
           await chrome.scripting.registerContentScripts([{
@@ -176,9 +188,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       typeof message.loopEnabled === "boolean" && typeof message.restartObserved === "boolean")) {
     return false;
   }
-  // Reject inactive tabs before they can replace the newest queued observation.
+  // A late active-tab check cannot replace a newer accepted sample or cross
+  // a focus / permission boundary.
+  const candidate = ++arrival;
+  const scopeAtArrival = activeScope;
   activeSender(sender, message.videoId).then(active => {
-    if (!active) return;
+    if (!active || scopeAtArrival !== activeScope || candidate <= latestAccepted) return;
+    latestAccepted = candidate;
     pending = { message, sender, generation: ++sequence };
     void drain();
   }).catch(() => {});

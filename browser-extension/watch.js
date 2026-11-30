@@ -9,10 +9,20 @@
   let last;
   let nextRetry;
   let loopObserver;
+  let lastSearch;
+  let lastWatchPath;
+  let urlVideo;
 
   function activeId() {
-    const value = new URLSearchParams(location.search).get("v");
-    return location.pathname === "/watch" && /^[\w-]{11}$/.test(value ?? "") ? value : null;
+    const onWatch = location.pathname === "/watch";
+    const search = onWatch ? location.search : "";
+    if (lastWatchPath !== onWatch || lastSearch !== search) {
+      const value = onWatch ? new URLSearchParams(search).get("v") : null;
+      urlVideo = /^[\w-]{11}$/.test(value ?? "") ? value : null;
+      lastSearch = search;
+      lastWatchPath = onWatch;
+    }
+    return urlVideo;
   }
 
   function send(message) {
@@ -27,7 +37,7 @@
     last = undefined;
   }
 
-  function sample(event, refresh = false) {
+  function sample(event, refresh = false, retry = false) {
     if (document.hidden) return;
     if (id !== activeId()) reset();
     if (!id) return;
@@ -58,16 +68,16 @@
     }
     lastPosition = position;
     const signature = [id, video.loop, restartObserved].join(":");
-    if (!refresh && signature === last) return;
+    if (!refresh && !retry && signature === last) return;
     last = signature;
-    send({ type: "sample", videoId: id, loopEnabled: video.loop, restartObserved, refresh });
+    send({ type: "sample", videoId: id, loopEnabled: video.loop, restartObserved, refresh, retry });
   }
 
   function refresh() {
     sample(null, true);
     clearTimeout(nextRetry);
     // One retry lets asynchronous player metadata settle after a transition.
-    nextRetry = setTimeout(() => sample(null, true), 900);
+    nextRetry = setTimeout(() => sample(null, false, true), 900);
   }
 
   document.addEventListener("yt-navigate-start", () => {
