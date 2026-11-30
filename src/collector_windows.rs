@@ -108,7 +108,7 @@ impl State {
         let mut observed = self.cache.activity(pid, &title, start, wall);
         if self.settings.read_domains && crate::model::is_browser(&observed.app) {
             let read_video = self.settings.youtube_metadata
-                && observed.app.eq_ignore_ascii_case("brave")
+                && crate::youtube::supported_browser(&observed.app)
                 && self.youtube.matches_window(hwnd);
             let (domain, video_id) = self.browser.read(hwnd, &title, read_video);
             observed.domain = domain.into();

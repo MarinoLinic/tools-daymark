@@ -52,7 +52,7 @@ Activity lives under `%LOCALAPPDATA%\Daymark`. Daymark has no account, telemetry
 
 ![Tracking, privacy, and appearance controls](docs/screenshots/settings.png)
 
-The optional Brave companion is off until you enable it in Daymark and grant YouTube access in Brave. When a regular YouTube watch tab matches the foreground window, Daymark can add uploader, video length, loop, and observed restart details. A restart can be manual. See the [optional Brave extension setup](browser-extension/README.md). Both the desktop and extension source live in this repository.
+The optional browser companion adds uploader, video length, loop status, and observed restarts to foreground YouTube activity. It takes two opt-ins, one in Daymark and one in your browser. See the [browser setup and compatibility guide](browser-extension/README.md).
 
 ## Command line
 

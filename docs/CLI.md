@@ -7,7 +7,7 @@ $dm = Join-Path $env:LOCALAPPDATA 'Programs\Daymark\daymark-cli.exe'
 & $dm status
 & $dm months
 & $dm schema --month 2026-11
-& $dm rows --month 2026-11 --search 'brave' --limit 20
+& $dm rows --month 2026-11 --search 'browser' --limit 20
 & $dm report --from 2026-11-01 --to 2026-11-07 --chart apps
 & $dm usage --from 2026-11-01 --to 2026-11-07 --group Apps
 ```
@@ -36,7 +36,7 @@ All selected dates are inclusive in the local time zone. Interval endpoints in S
 & $dm resume
 ```
 
-Use `configure --setting NAME --value VALUE` with `StoreTitles`, `ReadDomains`, `BackgroundPlayback`, `YouTubeMetadata`, `LightMode`, `FriendlyApps`, `SkipKnownWebsites`, `SkipSensitiveApps`, or `IdleMinutes`. Values are `true` or `false`, except `IdleMinutes` (1–60). The browser permission still belongs to Brave. Use an empty name with `rename` to clear an override. `rule-remove --index N` uses the zero-based position in the custom rule list. `rule-add` accepts `--title-domain` on title rules and optional `--keep-active` and `--exclude` flags.
+Use `configure --setting NAME --value VALUE` with `StoreTitles`, `ReadDomains`, `BackgroundPlayback`, `YouTubeMetadata`, `LightMode`, `FriendlyApps`, `SkipKnownWebsites`, `SkipSensitiveApps`, or `IdleMinutes`. Values are `true` or `false`, except `IdleMinutes` (1–60). YouTube host permission is managed in your browser. Use an empty name with `rename` to clear an override. `rule-remove --index N` uses the zero-based position in the custom rule list. `rule-add` accepts `--title-domain` on title rules and optional `--keep-active` and `--exclude` flags.
 
 Use `--root DIRECTORY` before the command for fixture or alternate storage. It selects the directory containing `settings.json` and `data/`. Keep concurrent settings changes to one writer. A window already open may need reopening to display CLI changes. Treat settings, archive locations, application paths, and activity records as private. Keep them out of logs, screenshots, issues, and commits.
 

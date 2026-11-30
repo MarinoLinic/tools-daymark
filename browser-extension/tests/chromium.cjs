@@ -7,8 +7,7 @@ const source = path.resolve(__dirname, "..");
 const output = process.env.DAYMARK_EXTENSION_QA;
 assert.ok(output, "Set DAYMARK_EXTENSION_QA to an empty review folder.");
 fs.mkdirSync(output, { recursive: true });
-const browser = process.env.BRAVE_PATH ||
-  "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe";
+const browser = process.env.CHROMIUM_EXECUTABLE || chromium.executablePath();
 const first = "ABCDEFGHIJK";
 const second = "LMNOPQRSTUV";
 const channel = "UCabcdefghijklmnopqrstuv";
@@ -86,7 +85,7 @@ async function expectMessage(worker, id, flags = {}) {
 
 (async () => {
   await run(source, "original-profile", (context, worker) =>
-    popup(context, worker, "YouTube access is off", "brave-access-off.png"));
+    popup(context, worker, "YouTube access is off", "access-off.png"));
 
   // Use a temporary copy with a granted host to avoid automating a permission
   // prompt on the desktop. The extension source and signed-in profile stay intact.
@@ -101,7 +100,7 @@ async function expectMessage(worker, id, flags = {}) {
   fs.writeFileSync(path.join(granted, "manifest.json"), JSON.stringify(manifest));
   await run(granted, "granted-profile", async (context, worker) => {
     if (process.env.DAYMARK_BRIDGE_INSTALLED === "1") {
-      await popup(context, worker, "Enable YouTube details in Daymark Settings", "brave-native-disabled.png");
+      await popup(context, worker, "Enable YouTube details in Daymark Settings", "native-disabled.png");
     }
     await worker.evaluate(async () => {
       globalThis.messages = [];
@@ -113,7 +112,7 @@ async function expectMessage(worker, id, flags = {}) {
         id: "daymark-youtube", matches: ["https://www.youtube.com/*"], js: ["watch.js"],
       }]);
     });
-    await popup(context, worker, "Daymark is ready", "brave-bridge-ready-fixture.png", "dark");
+    await popup(context, worker, "Daymark is ready", "bridge-ready-fixture.png", "dark");
     await context.route("https://www.youtube.com/**", route => {
       const request = new URL(route.request().url());
       return route.fulfill({ contentType: "text/html", body: html(request.searchParams.get("v")) });
@@ -169,5 +168,5 @@ async function expectMessage(worker, id, flags = {}) {
       message => message.type === "video" && message.videoId === second && message.video.loopEnabled));
     await background.close();
   });
-  console.log("Brave extension verified with two synthetic watch pages and loop/restart events.");
+  console.log("Chromium extension verified with two synthetic watch pages and loop/restart events.");
 })().catch(error => { console.error(error); process.exitCode = 1; });

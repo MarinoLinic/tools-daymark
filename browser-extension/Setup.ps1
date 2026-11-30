@@ -16,14 +16,16 @@ $config = [ordered]@{
     allowed_origins = @('chrome-extension://jhlhnhfibcfakgbnhpmfpaabnofkliki/')
 }
 [IO.File]::WriteAllText($manifestPath, ($config | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
-# Brave versions can use the Chromium/Chrome lookup as well as the Brave key.
+# Register the same allowlisted host for each supported Windows browser.
 $keys = @(
     'HKCU:\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.marin.daymark_youtube',
-    'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.marin.daymark_youtube'
+    'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.marin.daymark_youtube',
+    'HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\com.marin.daymark_youtube',
+    'HKCU:\Software\Chromium\NativeMessagingHosts\com.marin.daymark_youtube'
 )
 foreach ($key in $keys) {
     New-Item -Path $key -Force | Out-Null
     Set-Item -LiteralPath $key -Value $manifestPath
 }
-Write-Host 'Daymark browser bridge registered for Brave.'
-Write-Host "In brave://extensions, enable Developer mode and load unpacked: $PSScriptRoot"
+Write-Host 'Daymark browser bridge registered for Chrome, Edge, Brave, and Chromium.'
+Write-Host "In your browser's extension manager, enable Developer mode and load unpacked: $PSScriptRoot"

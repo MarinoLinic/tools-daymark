@@ -8,7 +8,7 @@ let working = false;
 
 const states = {
   off: ["YouTube access is off", "Allow access to add the channel, video length, and repeat details to Daymark."],
-  ready: ["Daymark is ready", "Details stay on this PC. Brave private windows are excluded."],
+  ready: ["Daymark is ready", "Details stay on this PC. Private windows are excluded."],
   disabled: ["Enable YouTube details in Daymark Settings", "Turn on browser domain reading, then enable YouTube video details in Daymark."],
   unavailable: ["Daymark bridge unavailable", "Install Daymark and run the bridge setup. Then check the connection again."],
 };
@@ -46,7 +46,7 @@ async function update(action = "status") {
     show("unavailable");
     if (action === "toggle") {
       state.textContent = "Could not change YouTube access";
-      details.textContent = "Check Brave's extension permissions and try again.";
+      details.textContent = "Check your browser’s extension permissions and try again.";
     }
   } finally {
     working = false;

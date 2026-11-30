@@ -3414,7 +3414,7 @@ impl DaymarkUi {
                     setting_check(
                         ui,
                         &mut self.settings.youtube_metadata,
-                        "Track YouTube video details in Brave",
+                        "Track YouTube video details",
                     )
                 },
             )

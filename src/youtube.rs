@@ -200,3 +200,20 @@ mod tests {
         assert!(Message::parse(br#"{"type":"video","videoId":"https://example.com"}"#).is_none());
     }
 }
+
+#[cfg(any(windows, test))]
+pub fn supported_browser(executable: &str) -> bool {
+    ["chrome", "msedge", "brave", "chromium"]
+        .iter()
+        .any(|browser| executable.eq_ignore_ascii_case(browser))
+}
+
+#[test]
+fn companion_support_matches_the_registered_browser_families() {
+    for app in ["Chrome", "MSEDGE", "brave", "chromium"] {
+        assert!(supported_browser(app));
+    }
+    for app in ["firefox", "opera", "youtube", "chrome_helper"] {
+        assert!(!supported_browser(app));
+    }
+}
