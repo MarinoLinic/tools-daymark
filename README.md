@@ -69,4 +69,4 @@ cargo build --locked --release
 
 Run `cargo run --locked --bin daymark -- --workspace-review <new-folder>` for fictional renders and pointer/keyboard replay. See [development and validation](docs/DEVELOPMENT.md) for isolated data, the collector, and release checks.
 
-[MIT license](LICENSE)
+[MITNC-1.0](LICENSE)

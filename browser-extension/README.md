@@ -41,4 +41,4 @@ Setup registers one allowlisted host for your Windows account. Metadata requires
 
 For a nonstandard Daymark install, pass `-DaymarkDirectory` to `Setup.ps1` with the folder containing `daymark-browser-host.exe`.
 
-[MIT license](../LICENSE)
+[MITNC-1.0](../LICENSE)

@@ -2,7 +2,7 @@
 name = "daymark"
 version = "0.2.0"
 edition = "2024"
-license = "MIT"
+license-file = "LICENSE"
 description = "Local-first activity reporting and Windows activity capture"
 repository = "https://github.com/MarinoLinic/tools-daymark"
 rust-version = "1.95"
