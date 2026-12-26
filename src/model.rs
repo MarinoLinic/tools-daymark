@@ -177,11 +177,7 @@ impl Settings {
                 exclude: false,
             };
         }
-        if self.excludes_website(&a.domain)
-            || (self.skip_sensitive_apps
-                && PRIVATE_APPS.contains(a.app.to_ascii_lowercase().as_str()))
-            || self.rules.iter().any(|r| r.exclude && r.matches(a))
-        {
+        if self.is_excluded(a) {
             return Classification {
                 category: "Excluded",
                 keep_active: false,
@@ -233,6 +229,14 @@ impl Settings {
             exclude: false,
         }
     }
+    pub fn is_excluded(&self, a: &Activity) -> bool {
+        a.state.as_ref() == "active"
+            && (self.excludes_website(&a.domain)
+                || (self.skip_sensitive_apps
+                    && PRIVATE_APPS.contains(a.app.to_ascii_lowercase().as_str()))
+                || self.rules.iter().any(|r| r.exclude && r.matches(a)))
+    }
+
     pub fn excludes_website(&self, domain: &str) -> bool {
         self.website_exclusions
             .iter()

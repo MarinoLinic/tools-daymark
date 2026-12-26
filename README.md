@@ -40,7 +40,7 @@ The installer places the app, collector, CLI, and optional native browser host u
 
 **Data** reads the active monthly SQLite files. Choose a month, search by app, title, or domain, open a record, or copy its original fields as JSON. Choose up to 5,000 records per page. Ctrl+F focuses the search for the selected month, and you can keep typing while an earlier search loads. Click anywhere on a row to inspect its original saved fields. The activity schema is available on the same page. **SQL workspace** runs your own schema and queries in a separate local SQLite file.
 
-**Archives** lets you choose an inclusive range of local calendar days and a destination. **Copy dates to archive** creates a verified SQLite and CSV copy. **Move dates to archive** does the same, then asks whether to remove the matching intervals from the working database. Daymark checks the archive and rechecks the source before removal. The remaining portions of records that cross the selected boundary stay in the working database. Connect an exported folder again under **Archives** to include that range in reports. The CSV is also suitable for a spreadsheet.
+**Archives** lets you choose an inclusive range of local calendar days and a destination. **Copy dates to archive** creates a SQLite and CSV copy of activity that passes the current privacy exclusions. **Move dates to archive** does the same, then asks whether to remove the backed-up intervals from the working database. Daymark checks the archive and rechecks the source before removal. Excluded records and portions outside the selected dates stay in the working database. Connect an exported folder again under **Archives** to include its activity in reports. The CSV is also suitable for a spreadsheet.
 
 Copies use the report timeline, which trims overlapping records. Daymark blocks removal if that would shorten or omit any selected record, or if an ID or recorded field has changed. Each UTC month commits separately. If a move stops, keep the archive and check which months were removed, which are pending, and whether compaction failed. A compaction failure leaves that month's removal in effect.
 
@@ -72,5 +72,7 @@ cargo build --locked --release
 ```
 
 Run `cargo run --locked --bin daymark -- --workspace-review <new-folder>` for fictional renders and pointer/keyboard replay. See [development and validation](docs/DEVELOPMENT.md) for isolated data, the collector, and release checks.
+
+GitHub Actions runs rustfmt in a parallel job. The Windows, macOS, and Linux jobs run Clippy and the CLI tests, including synthetic archive and time aggregation checks.
 
 [MITNC-1.0](LICENSE)

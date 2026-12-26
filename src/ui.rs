@@ -2728,7 +2728,7 @@ impl DaymarkUi {
                 self.date_bar(ui);
                 ui.label(
                     RichText::new(
-                        "Includes the end date and idle records from the working database.",
+                        "Includes the end date and idle records. Privacy exclusions apply.",
                     )
                     .size(12.)
                     .color(p.muted),
@@ -2846,11 +2846,11 @@ impl DaymarkUi {
                     .color(p.muted),
             );
             ui.add_space(9.);
-            ui.label("Remove the selected dates from the working database? You can reconnect this archive to include those dates in reports.");
+            ui.label("Remove the backed-up activity from the working database? You can reconnect this archive to include its activity in reports.");
             ui.add_space(9.);
             ui.horizontal(|ui| {
                 let cancel = ui.button("Keep local data").clicked();
-                let remove = ui.button("Remove local range").clicked();
+                let remove = ui.button("Remove archived activity").clicked();
                 (cancel, remove)
             })
             .inner

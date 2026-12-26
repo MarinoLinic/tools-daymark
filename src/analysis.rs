@@ -1,5 +1,5 @@
 use crate::model::{Activity, Settings, domain_matches, is_browser};
-use chrono::{Datelike, Local, NaiveDate, Timelike};
+use chrono::{DateTime, Datelike, FixedOffset, Local, NaiveDate, Timelike, Utc};
 use std::{
     borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
@@ -86,10 +86,18 @@ enum TimeBucket {
 #[derive(Default)]
 struct LocalMinute(Option<(i64, NaiveDate, u32)>);
 
+fn system_local(utc: DateTime<Utc>) -> DateTime<FixedOffset> {
+    utc.with_timezone(&Local).fixed_offset()
+}
+
 impl LocalMinute {
     // Store records arrive in chronological order. Use the same local-time
     // conversion for every interval in a UTC minute, including repeated DST hours.
-    fn at(&mut self, timestamp: i64) -> (NaiveDate, u32, i64) {
+    fn at(
+        &mut self,
+        timestamp: i64,
+        localize: &impl Fn(DateTime<Utc>) -> DateTime<FixedOffset>,
+    ) -> (NaiveDate, u32, i64) {
         let minute = timestamp.div_euclid(60_000);
         let boundary = (minute + 1) * 60_000;
         if let Some((cached, day, hour)) = self.0
@@ -97,9 +105,7 @@ impl LocalMinute {
         {
             return (day, hour, boundary);
         }
-        let local = chrono::DateTime::from_timestamp_millis(timestamp)
-            .unwrap()
-            .with_timezone(&Local);
+        let local = localize(DateTime::from_timestamp_millis(timestamp).unwrap());
         let (day, hour) = (local.date_naive(), local.hour());
         if local.offset().local_minus_utc() % 60 == 0 {
             self.0 = Some((minute, day, hour));
@@ -161,7 +167,7 @@ impl Snapshot {
             let mut cursor = a.start;
             let mut run: Option<(i64, i64)> = None;
             while cursor < a.end {
-                let (day, hour, boundary) = clock.at(cursor);
+                let (day, hour, boundary) = clock.at(cursor, &system_local);
                 let matches = match request.scope {
                     DetailScope::Day(wanted) => day == wanted,
                     DetailScope::Month(wanted) => {
@@ -318,10 +324,14 @@ impl Snapshot {
     }
     pub fn buckets(&self, kind: ChartKind) -> Arc<Vec<Bucket>> {
         self.buckets_cache[kind as usize]
-            .get_or_init(|| Arc::new(self.compute_buckets(kind)))
+            .get_or_init(|| Arc::new(self.compute_buckets(kind, system_local)))
             .clone()
     }
-    fn compute_buckets(&self, kind: ChartKind) -> Vec<Bucket> {
+    fn compute_buckets(
+        &self,
+        kind: ChartKind,
+        localize: impl Fn(DateTime<Utc>) -> DateTime<FixedOffset>,
+    ) -> Vec<Bucket> {
         if kind == ChartKind::Categories {
             let mut values: Vec<_> = self
                 .totals()
@@ -404,7 +414,7 @@ impl Snapshot {
         for row in self.rows.iter() {
             let mut cursor = row.activity.start;
             while cursor < row.activity.end {
-                let (day, hour, boundary) = clock.at(cursor);
+                let (day, hour, boundary) = clock.at(cursor, &localize);
                 let key = if kind == ChartKind::Hours {
                     TimeBucket::Hour(hour)
                 } else if monthly {
@@ -1210,6 +1220,57 @@ mod tests {
                 .any(|n| n.name.as_ref() == "Direct window activity" && n.seconds == 4.)
         );
     }
+    #[test]
+    fn zagreb_dst_days_preserve_seconds_and_distinguish_skipped_and_repeated_hours() {
+        let zone = jiff::tz::TimeZone::get("Europe/Zagreb").unwrap();
+        let localize = |utc: DateTime<Utc>| {
+            let instant = jiff::Timestamp::from_millisecond(utc.timestamp_millis()).unwrap();
+            let offset = FixedOffset::east_opt(zone.to_offset(instant).seconds()).unwrap();
+            utc.with_timezone(&offset)
+        };
+        for (start, end, hours, hour_two) in [
+            ("2026-03-28T23:00:00Z", "2026-03-29T22:00:00Z", 23, 0),
+            ("2026-10-24T22:00:00Z", "2026-10-25T23:00:00Z", 25, 2),
+        ] {
+            let start = DateTime::parse_from_rfc3339(start).unwrap().to_utc();
+            let end = DateTime::parse_from_rfc3339(end).unwrap().to_utc();
+            let day = localize(start).date_naive();
+            let prev = day.pred_opt().unwrap();
+            let next = day.succ_opt().unwrap();
+            let activity = Arc::new(Activity::new(
+                start.timestamp_millis() - 30_000,
+                end.timestamp_millis() + 30_000,
+                "Editor",
+                "",
+                "",
+                "",
+                "active",
+            ));
+            let snapshot = Snapshot::new(
+                &[activity],
+                &Settings::default(),
+                prev,
+                next,
+                false,
+                "All categories",
+                "",
+            );
+            let days = snapshot.compute_buckets(ChartKind::OverTime, localize);
+            assert_eq!(
+                days.iter().map(Bucket::seconds).collect::<Vec<_>>(),
+                [30.0, f64::from(hours * 3600), 30.0]
+            );
+            assert_eq!(days[1].scope, DetailScope::Day(day));
+            let hours = snapshot.compute_buckets(ChartKind::Hours, localize);
+            assert_eq!(
+                hours.iter().map(Bucket::seconds).sum::<f64>(),
+                snapshot.total()
+            );
+            assert_eq!(hours[2].scope, DetailScope::Hour(2));
+            assert_eq!(hours[2].seconds(), f64::from(hour_two * 3600));
+        }
+    }
+
     #[test]
     fn chart_aggregates_are_cached_and_shared() {
         let s = sample();

@@ -12,6 +12,8 @@ use std::{
 };
 
 const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,start INTEGER NOT NULL,end INTEGER NOT NULL,app TEXT NOT NULL,title TEXT NOT NULL,domain TEXT NOT NULL,path TEXT NOT NULL,state TEXT NOT NULL);CREATE INDEX IF NOT EXISTS ix_activity_time ON activity(start,end);CREATE TABLE IF NOT EXISTS activity_youtube(id TEXT PRIMARY KEY REFERENCES activity(id) ON DELETE CASCADE, metadata TEXT NOT NULL);PRAGMA user_version=1;";
+const MIN_UTC_MS: i64 = chrono::DateTime::<Utc>::MIN_UTC.timestamp_millis();
+const MAX_UTC_MS: i64 = chrono::DateTime::<Utc>::MAX_UTC.timestamp_millis();
 pub struct Store {
     pub root: PathBuf,
     month: String,
@@ -179,6 +181,12 @@ fn read_connection(
     let mut query = stmt.query(params![from, to])?;
     let mut rows = Vec::new();
     while let Some(row) = query.next()? {
+        let start = row.get::<_, i64>(1)?;
+        let end = row.get::<_, i64>(2)?;
+        anyhow::ensure!(
+            start >= MIN_UTC_MS && end <= MAX_UTC_MS && end > start,
+            "Invalid UTC activity interval"
+        );
         let youtube = if let Some(raw) = row.get::<_, Option<String>>(8)? {
             let video: crate::youtube::Video = serde_json::from_str(&raw)?;
             anyhow::ensure!(video.valid(), "Invalid YouTube activity metadata");
@@ -188,16 +196,8 @@ fn read_connection(
         };
         rows.push(Activity {
             id: row.get(0)?,
-            start: if clip {
-                row.get::<_, i64>(1)?.max(from)
-            } else {
-                row.get(1)?
-            },
-            end: if clip {
-                row.get::<_, i64>(2)?.min(to)
-            } else {
-                row.get(2)?
-            },
+            start: if clip { start.max(from) } else { start },
+            end: if clip { end.min(to) } else { end },
             app: intern(pool, row.get_ref(3)?.as_str()?),
             title: intern(pool, row.get_ref(4)?.as_str()?),
             domain: intern(pool, row.get_ref(5)?.as_str()?),
@@ -222,6 +222,17 @@ pub fn normalize(mut rows: Vec<Activity>) -> Vec<Activity> {
     rows
 }
 pub fn read(root: &Path, settings: &Settings, from: i64, to: i64, archives: bool) -> ReadResult {
+    read_matching(root, settings, from, to, archives, |_| true)
+}
+
+fn read_matching(
+    root: &Path,
+    settings: &Settings,
+    from: i64,
+    to: i64,
+    archives: bool,
+    include: impl Fn(&Activity) -> bool,
+) -> ReadResult {
     let mut out = ReadResult::default();
     let mut pool = HashSet::new();
     let mut folders = vec![root.to_path_buf()];
@@ -264,7 +275,7 @@ pub fn read(root: &Path, settings: &Settings, from: i64, to: i64, archives: bool
                 }
             }
             match read_file_intern(&file, from, to, &mut pool) {
-                Ok(rows) => out.rows.extend(rows),
+                Ok(rows) => out.rows.extend(rows.into_iter().filter(&include)),
                 Err(e) => out.warnings.push(format!(
                     "{}: {e}",
                     file.file_name().unwrap_or_default().to_string_lossy()
@@ -285,12 +296,14 @@ pub fn export(
     if from >= to {
         bail!("Choose a valid date range")
     }
-    let data = read(root, settings, from, to, false);
+    let data = read_matching(root, settings, from, to, false, |a| {
+        !settings.is_excluded(a)
+    });
     if !data.warnings.is_empty() {
         bail!("Export stopped: {}", data.warnings.join("; "))
     }
     if data.rows.is_empty() {
-        bail!("No local activity in this date range")
+        bail!("No exportable local activity in this date range")
     }
     let local = |t| {
         chrono::DateTime::from_timestamp_millis(t)
@@ -382,24 +395,30 @@ pub fn export(
         ])?
     }
     csv.flush()?;
+    let category_rules: Vec<_> = settings.rules.iter().filter(|rule| !rule.exclude).collect();
     fs::write(
         dir.join("rules.json"),
-        serde_json::to_vec_pretty(&settings.rules)?,
+        serde_json::to_vec_pretty(&category_rules)?,
     )?;
-    let mut file = fs::File::open(&sqlite)?;
-    let mut sha = Sha256::new();
-    std::io::copy(&mut file, &mut sha)?;
-    let hash = format!("{:x}", sha.finalize());
     fs::write(
         dir.join("README.txt"),
         format!(
-            "Daymark date-range archive\nUTC milliseconds: {from} to {to} (exclusive end)\nRecords: {}\nRecorded milliseconds: {}\nSHA256 activity.sqlite: {hash}\n\nStandard SQLite 3, schema version 1, compatible with Daymark. CSV includes the same data with spreadsheet formula escaping. rules.json preserves custom category rules. No expiry. Add this exact folder under Archives to reconnect it.\n",
+            "Daymark date-range archive v2\nUTC milliseconds: {from} to {to} (exclusive end)\nRecords: {}\nRecorded milliseconds: {}\nSHA256 activity.sqlite: {}\nSHA256 activity.csv: {}\nSHA256 rules.json: {}\n\nStandard SQLite 3, schema version 1, compatible with Daymark. CSV includes the same data with spreadsheet formula escaping. rules.json preserves custom category rules. No expiry. Add this exact folder under Archives to reconnect it.\n",
             data.rows.len(),
-            data.rows.iter().map(|a| a.end - a.start).sum::<i64>()
+            data.rows.iter().map(|a| a.end - a.start).sum::<i64>(),
+            file_sha256(&sqlite)?,
+            file_sha256(&dir.join("activity.csv"))?,
+            file_sha256(&dir.join("rules.json"))?,
         ),
     )?;
     Ok(dir)
 }
+fn file_sha256(path: &Path) -> Result<String> {
+    let mut digest = Sha256::new();
+    std::io::copy(&mut fs::File::open(path)?, &mut digest)?;
+    Ok(format!("{:x}", digest.finalize()))
+}
+
 /// Check the promised backup and exact date range before any source write.
 pub fn verify_archive(archive: &Path, from: i64, to: i64) -> Result<()> {
     let receipt = fs::read_to_string(archive.join("README.txt"))
@@ -410,23 +429,30 @@ pub fn verify_archive(archive: &Path, from: i64, to: i64) -> Result<()> {
             .any(|line| line == format!("UTC milliseconds: {from} to {to} (exclusive end)")),
         "The backup covers a different date range"
     );
-    let required = ["activity.csv", "rules.json"];
-    for name in required {
-        anyhow::ensure!(archive.join(name).is_file(), "Archive is missing {name}");
+    let header = receipt.lines().next();
+    let checksums: &[_] = match header {
+        Some("Daymark date-range archive v2") => &["activity.sqlite", "activity.csv", "rules.json"],
+        Some("Daymark date-range archive") => {
+            for name in ["activity.csv", "rules.json"] {
+                anyhow::ensure!(archive.join(name).is_file(), "Archive is missing {name}");
+            }
+            &["activity.sqlite"]
+        }
+        _ => bail!("Invalid Daymark archive receipt"),
+    };
+    for name in checksums {
+        let prefix = format!("SHA256 {name}: ");
+        let expected = receipt
+            .lines()
+            .find_map(|line| line.strip_prefix(&prefix))
+            .with_context(|| format!("Archive is missing the checksum for {name}"))?;
+        let hash = file_sha256(&archive.join(name))
+            .with_context(|| format!("Cannot read archived {name}"))?;
+        anyhow::ensure!(
+            hash == expected,
+            "Archive checksum changed for {name}. Export again; nothing was removed"
+        );
     }
-    let expected = receipt
-        .lines()
-        .find_map(|line| line.strip_prefix("SHA256 activity.sqlite: "))
-        .context("The archive has no SQLite checksum")?;
-    let mut digest = Sha256::new();
-    std::io::copy(
-        &mut fs::File::open(archive.join("activity.sqlite"))?,
-        &mut digest,
-    )?;
-    anyhow::ensure!(
-        format!("{:x}", digest.finalize()) == expected,
-        "Archive checksum changed. Export again; nothing was removed"
-    );
     Ok(())
 }
 
@@ -473,7 +499,6 @@ pub fn remove_range(
     to: i64,
     archive: &Path,
 ) -> Result<RemovalReport> {
-    let _ = settings; // Removal concerns persisted records, independent of current rules.
     verify_archive(archive, from, to)?;
     let backed = read_file(&archive.join("activity.sqlite"), from, to)?;
     let mut snapshots = Vec::new();
@@ -482,7 +507,8 @@ pub fn remove_range(
         if file.extension().is_none_or(|s| s != "sqlite") {
             continue;
         }
-        let rows = read_file(&file, from, to)?;
+        let mut rows = read_file(&file, from, to)?;
+        rows.retain(|a| !settings.is_excluded(a));
         if !rows.is_empty() {
             snapshots.push((file, rows));
         }
@@ -513,7 +539,7 @@ pub fn remove_range(
         ..Default::default()
     };
     for (file, expected) in snapshots {
-        let connection = match remove_file_range(&file, &expected, from, to) {
+        let connection = match remove_file_range(&file, &expected, from, to, settings) {
             Ok(connection) => connection,
             Err(error) => return Err(error.context(report)),
         };
@@ -527,10 +553,17 @@ pub fn remove_range(
     }
     Ok(report)
 }
-fn remove_file_range(file: &Path, expected: &[Activity], from: i64, to: i64) -> Result<Connection> {
+fn remove_file_range(
+    file: &Path,
+    expected: &[Activity],
+    from: i64,
+    to: i64,
+    settings: &Settings,
+) -> Result<Connection> {
     let mut c = open(file, false)?;
     let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let overlaps = read_connection(&tx, from, to, &mut HashSet::new(), false)?;
+    let mut overlaps = read_connection(&tx, from, to, &mut HashSet::new(), false)?;
+    overlaps.retain(|a| !settings.is_excluded(a));
     let clipped: Vec<_> = overlaps
         .iter()
         .cloned()
@@ -578,6 +611,7 @@ pub fn disk_size(root: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{analysis::Snapshot, model::Rule};
     fn fixture() -> PathBuf {
         let p = std::env::temp_dir().join(format!(
             "daymark-rust-test-{}",
@@ -585,6 +619,269 @@ mod tests {
         ));
         fs::create_dir_all(&p).unwrap();
         p
+    }
+
+    #[test]
+    fn normalization_conserves_utc_coverage_without_counting_overlaps_twice() {
+        const WIDTH: usize = 256;
+        let epoch = Utc
+            .with_ymd_and_hms(2026, 2, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis()
+            - 128;
+        let mut seed = 0x6a09_e667_f3bc_c909u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed as usize) % WIDTH
+        };
+        for case in 0..128 {
+            let mut rows = Vec::new();
+            let mut expected = [false; WIDTH];
+            for _ in 0..12 {
+                let first = next();
+                let last = (first + next() % 30).min(WIDTH);
+                expected[first..last].fill(true);
+                rows.push(Activity::new(
+                    epoch + first as i64,
+                    epoch + last as i64,
+                    "Editor",
+                    "",
+                    "",
+                    "",
+                    "active",
+                ));
+            }
+            let result = normalize(rows);
+            assert!(result.windows(2).all(|pair| pair[0].end <= pair[1].start));
+            let mut actual = [false; WIDTH];
+            for row in result {
+                assert!(row.start < row.end);
+                actual[(row.start - epoch) as usize..(row.end - epoch) as usize].fill(true);
+            }
+            assert_eq!(actual, expected, "seeded case {case}");
+        }
+    }
+
+    #[test]
+    fn export_and_move_across_utc_months_preserves_exact_unarchived_intervals() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        let month = Utc
+            .with_ymd_and_hms(2026, 2, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        let row = |start, end, title| {
+            Activity::new(
+                month + start,
+                month + end,
+                "Editor",
+                title,
+                "",
+                r"C:\Fictional\editor.exe",
+                "active",
+            )
+        };
+        let before = row(-20_000, -15_000, "Untouched before");
+        let after = row(15_000, 20_000, "Untouched after");
+        let crossing = row(-12_000, 12_000, "Across months");
+        for source in [
+            &before,
+            &row(-13_000, -12_000, "Across months"),
+            &crossing,
+            &after,
+        ] {
+            store.append(source.clone()).unwrap();
+        }
+        let data = store.root.clone();
+        drop(store);
+        let settings = Settings::default();
+        let from = month - 2_500;
+        let to = month + 3_750;
+        let archive = export(&data, &settings, from, to, &root).unwrap();
+        let backed = read_file(&archive.join("activity.sqlite"), from, to).unwrap();
+        assert_eq!(
+            backed.iter().map(|a| (a.start, a.end)).collect::<Vec<_>>(),
+            [(from, month), (month, to)]
+        );
+        assert!(backed.iter().all(|a| a.same_identity(&crossing)));
+
+        remove_range(&data, &settings, from, to, &archive).unwrap();
+        let left = read_file(&data.join("2026-01.sqlite"), month - 30_000, to).unwrap();
+        let right = read_file(&data.join("2026-02.sqlite"), from, month + 30_000).unwrap();
+        assert_eq!(left.len(), 2);
+        assert_eq!(right.len(), 2);
+        assert_eq!(left[0], before);
+        assert_eq!(right[1], after);
+        assert_eq!((left[1].start, left[1].end), (month - 13_000, from));
+        assert_eq!((right[0].start, right[0].end), (to, month + 12_000));
+        assert!(left[1].same_identity(&crossing) && right[0].same_identity(&crossing));
+    }
+
+    #[test]
+    fn excluded_history_stays_out_of_reports_and_archive_activity() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        let mut settings = Settings::default();
+        settings
+            .set_website_exclusion("blocked.example", true)
+            .unwrap();
+        let category_rule = Rule {
+            kind: "App".into(),
+            pattern: "Editor".into(),
+            title_domain: String::new(),
+            category: "Work".into(),
+            keep_active: false,
+            exclude: false,
+        };
+        settings.rules.push(category_rule.clone());
+        for (kind, pattern) in [
+            ("App", "Fictional vault"),
+            ("Title contains", "confidential"),
+        ] {
+            settings.rules.push(Rule {
+                kind: kind.into(),
+                pattern: pattern.into(),
+                title_domain: String::new(),
+                category: "Excluded".into(),
+                keep_active: false,
+                exclude: true,
+            });
+        }
+        let allowed = Activity::new(
+            1_000,
+            2_000,
+            "Editor",
+            "Ordinary notes",
+            "public.example",
+            "",
+            "active",
+        );
+        let excluded = [
+            Activity::new(
+                2_000,
+                3_000,
+                "Fictional vault",
+                "Vault session",
+                "",
+                "",
+                "active",
+            ),
+            Activity::new(
+                3_000,
+                4_000,
+                "Browser",
+                "Blocked page",
+                "login.blocked.example",
+                "",
+                "active",
+            ),
+            Activity::new(
+                4_000,
+                5_000,
+                "Editor",
+                "Ticket 123 confidential",
+                "public.example",
+                "",
+                "active",
+            ),
+        ];
+        for record in std::iter::once(&allowed).chain(&excluded) {
+            store.append(record.clone()).unwrap();
+        }
+        let data = store.root.clone();
+        drop(store);
+        let raw = read(&data, &settings, 0, 10_000, false);
+        let day = chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap();
+        let snapshot = Snapshot::new(
+            &raw.rows.into_iter().map(Arc::new).collect::<Vec<_>>(),
+            &settings,
+            day,
+            day,
+            false,
+            "All categories",
+            "",
+        );
+        assert_eq!(snapshot.rows.len(), 1);
+        assert_eq!(*snapshot.rows[0].activity, allowed);
+        let archive = export(&data, &settings, 0, 10_000, &root).unwrap();
+        assert_eq!(
+            read_file(&archive.join("activity.sqlite"), 0, 10_000).unwrap(),
+            [allowed]
+        );
+        let csv = fs::read_to_string(archive.join("activity.csv")).unwrap();
+        assert_eq!(csv.lines().count(), 2);
+        assert!(csv.contains("Ordinary notes"));
+        for text in [
+            "Fictional vault",
+            "Vault session",
+            "login.blocked.example",
+            "Blocked page",
+            "Ticket 123 confidential",
+        ] {
+            assert!(!csv.contains(text), "{text}");
+        }
+        let rules: Vec<Rule> =
+            serde_json::from_slice(&fs::read(archive.join("rules.json")).unwrap()).unwrap();
+        assert_eq!(rules, [category_rule]);
+        remove_range(&data, &settings, 0, 10_000, &archive).unwrap();
+        assert_eq!(read(&data, &settings, 0, 10_000, false).rows, excluded);
+    }
+
+    #[test]
+    fn partial_archive_payloads_cannot_delete_source_rows() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        let row = Activity::new(1_000, 2_000, "Editor", "Fictional notes", "", "", "active");
+        store.append(row.clone()).unwrap();
+        let data = store.root.clone();
+        drop(store);
+        let settings = Settings::default();
+        for name in ["activity.sqlite", "activity.csv", "rules.json"] {
+            let archive = export(&data, &settings, 0, 10_000, &root).unwrap();
+            fs::OpenOptions::new()
+                .write(true)
+                .open(archive.join(name))
+                .unwrap()
+                .set_len(1)
+                .unwrap();
+            let err = remove_range(&data, &settings, 0, 10_000, &archive).unwrap_err();
+            assert!(err.to_string().contains(name), "{err:#}");
+            assert_eq!(
+                read(&data, &settings, 0, 10_000, false).rows.as_slice(),
+                std::slice::from_ref(&row)
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_archive_interval_warns_without_adding_partial_activity() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        let row = Activity::new(1_000, 2_000, "Editor", "", "", "", "active");
+        store.append(row.clone()).unwrap();
+        let data = store.root.clone();
+        drop(store);
+        let mut settings = Settings::default();
+        let archive = export(&data, &settings, 0, 10_000, &root).unwrap();
+        let db = open(&archive.join("activity.sqlite"), false).unwrap();
+        db.execute("UPDATE activity SET start=2000,end=3000", [])
+            .unwrap();
+        // A corrupt end would otherwise be clipped into a plausible interval.
+        put(
+            &db,
+            &Activity::new(4_000, i64::MAX, "Other", "", "", "", "active"),
+        )
+        .unwrap();
+        drop(db);
+        settings
+            .archive_folders
+            .push(archive.to_string_lossy().into());
+        let result = read(&data, &settings, 0, 10_000, true);
+        assert_eq!(result.rows, [row]);
+        assert_eq!(result.warnings.len(), 1);
+        assert!(result.warnings[0].contains("Invalid UTC activity interval"));
     }
     #[test]
     fn youtube_details_survive_export_and_both_removal_boundaries() {
@@ -694,7 +991,7 @@ mod tests {
         )
         .unwrap();
         drop(c);
-        assert!(remove_file_range(&file, &verified, 0, 10000).is_err());
+        assert!(remove_file_range(&file, &verified, 0, 10000, &Settings::default()).is_err());
         let retained = read_file(&file, 0, 10000).unwrap();
         assert_eq!(retained.len(), 2);
         assert_eq!(retained.iter().map(Activity::seconds).sum::<f64>(), 2.);
