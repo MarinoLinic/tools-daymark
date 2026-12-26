@@ -5,11 +5,19 @@ on:
   push:
     paths:
       - 'Cargo.*'
+      - '.cargo/config.toml'
+      - 'build.rs'
+      - 'assets/**'
+      - 'data/**'
       - 'src/**'
       - '.github/workflows/rust.yml'
   pull_request:
     paths:
       - 'Cargo.*'
+      - '.cargo/config.toml'
+      - 'build.rs'
+      - 'assets/**'
+      - 'data/**'
       - 'src/**'
       - '.github/workflows/rust.yml'
 
@@ -17,6 +25,13 @@ permissions:
   contents: read
 
 jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: rustup toolchain install stable --profile minimal --component rustfmt
+      - run: cargo +stable fmt --all --check
+
   source:
     strategy:
       fail-fast: false
@@ -28,6 +43,10 @@ jobs:
       - name: Install Linux build libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev pkg-config
-      - run: rustup toolchain install stable --profile minimal
-      - run: cargo +stable check --locked --all-targets
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: 'false'
+          save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked --bin daymark-cli
