@@ -419,6 +419,38 @@ fn file_sha256(path: &Path) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+fn verify_legacy_sidecars(archive: &Path, receipt: &str) -> Result<()> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let expected_rows: usize = receipt
+        .lines()
+        .find_map(|line| line.strip_prefix("Records: "))
+        .context("Archive is missing its record count")?
+        .parse()
+        .context("Invalid archive record count")?;
+    let mut file = fs::File::open(archive.join("activity.csv")).context("Missing activity.csv")?;
+    file.seek(SeekFrom::End(-1))
+        .context("Incomplete activity.csv")?;
+    let mut last_byte = [0];
+    file.read_exact(&mut last_byte)?;
+    anyhow::ensure!(last_byte == *b"\n", "Incomplete activity.csv");
+    file.rewind()?;
+    let mut csv = csv::Reader::from_reader(file);
+    let mut row = csv::ByteRecord::new();
+    let mut rows = 0;
+    while csv
+        .read_byte_record(&mut row)
+        .context("Malformed activity.csv")?
+    {
+        rows += 1;
+    }
+    anyhow::ensure!(rows == expected_rows, "Incomplete activity.csv");
+
+    let rules = fs::File::open(archive.join("rules.json")).context("Missing rules.json")?;
+    serde_json::from_reader::<_, Vec<crate::model::Rule>>(rules).context("Malformed rules.json")?;
+    Ok(())
+}
+
 /// Check the promised backup and exact date range before any source write.
 pub fn verify_archive(archive: &Path, from: i64, to: i64) -> Result<()> {
     let receipt = fs::read_to_string(archive.join("README.txt"))
@@ -433,9 +465,7 @@ pub fn verify_archive(archive: &Path, from: i64, to: i64) -> Result<()> {
     let checksums: &[_] = match header {
         Some("Daymark date-range archive v2") => &["activity.sqlite", "activity.csv", "rules.json"],
         Some("Daymark date-range archive") => {
-            for name in ["activity.csv", "rules.json"] {
-                anyhow::ensure!(archive.join(name).is_file(), "Archive is missing {name}");
-            }
+            verify_legacy_sidecars(archive, &receipt)?;
             &["activity.sqlite"]
         }
         _ => bail!("Invalid Daymark archive receipt"),
