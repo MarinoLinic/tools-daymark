@@ -14,6 +14,9 @@ target/
 settings-*.new
 health.json
 control.json
+control.json.new
+archive-pause.json
+archive-pause.json.new
 browser-bridge/
 install-backups/
 daymark-????????-????????-*/

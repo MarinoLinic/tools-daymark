@@ -1,4 +1,4 @@
-use super::{Control, Health, control, set_tracking_control};
+use super::{Control, Health, pause_state, set_tracking_control};
 use crate::{
     model::{Activity, Settings, active_boundary},
     native::{self, Handle},
@@ -52,6 +52,25 @@ impl State {
         let start = self.last_wall;
         self.last_tick = now;
         self.last_wall = wall;
+        let pause = pause_state(&self.root);
+        self.health.lease_until_ms = pause.lease_until_ms;
+        if pause.active() {
+            self.media.interrupt();
+            self.youtube.clear();
+            if !self.was_paused {
+                self.store.reset();
+            }
+            self.was_paused = true;
+            self.previous = None;
+            self.health.app.clear();
+            self.health.domain.clear();
+            if let Some(error) = pause.error {
+                bail!(error)
+            }
+            self.health.status = "Paused".into();
+            return Ok(());
+        }
+        self.was_paused = false;
         let stamp = fs::metadata(Settings::root().join("settings.json"))
             .and_then(|m| m.modified())
             .ok();
@@ -65,20 +84,6 @@ impl State {
             }
             self.settings_stamp = stamp;
         }
-        let paused = control(&self.root).active();
-        if paused {
-            self.media.interrupt();
-            if !self.was_paused {
-                self.store.reset();
-            }
-            self.was_paused = true;
-            self.previous = None;
-            self.health.status = "Paused".into();
-            self.health.app.clear();
-            self.health.domain.clear();
-            return Ok(());
-        }
-        self.was_paused = false;
         if elapsed > Duration::from_secs(8)
             || (wall - start - elapsed.as_millis() as i64).abs() > 2000
             || wall <= start
@@ -188,7 +193,12 @@ impl State {
             Ok(()) => self.health.error.clear(),
             Err(e) => {
                 self.health.error = format!("{e:#}");
-                self.health.status = "Tracking error".into();
+                self.health.status = if self.was_paused {
+                    "Tracking suspended"
+                } else {
+                    "Tracking error"
+                }
+                .into();
                 self.previous = None
             }
         }
@@ -228,7 +238,9 @@ unsafe extern "system" fn procedure(
                     };
                     return state.youtube.update(
                         message,
-                        state.settings.youtube_metadata && state.settings.read_domains,
+                        !state.was_paused
+                            && state.settings.youtube_metadata
+                            && state.settings.read_domains,
                         GetForegroundWindow() as isize,
                     );
                 }
@@ -261,11 +273,12 @@ unsafe extern "system" fn procedure(
                     if lparam as u32 == WM_RBUTTONUP {
                         let menu = CreatePopupMenu();
                         AppendMenuW(menu, MF_STRING, 1001, native::wide("Open Daymark").as_ptr());
+                        let manual = pause_state(&state.root).manual;
                         AppendMenuW(
                             menu,
                             MF_STRING,
-                            1002,
-                            native::wide(if control(&state.root).active() {
+                            if manual { 1004 } else { 1002 },
+                            native::wide(if manual {
                                 "Resume tracking"
                             } else {
                                 "Pause tracking"
@@ -293,14 +306,21 @@ unsafe extern "system" fn procedure(
                 WM_COMMAND => {
                     match wparam & 0xffff {
                         1001 => native::launch_ui(),
-                        1002 => {
-                            let _ = set_tracking_control(
+                        command @ (1002 | 1004) => {
+                            if let Err(error) = set_tracking_control(
                                 &state.root,
                                 &Control {
-                                    paused: !control(&state.root).active(),
+                                    paused: command == 1002,
                                     until_ms: None,
                                 },
-                            );
+                            ) {
+                                MessageBoxW(
+                                    hwnd,
+                                    native::wide(&format!("{error:#}")).as_ptr(),
+                                    native::wide("Daymark could not change tracking").as_ptr(),
+                                    MB_OK | MB_ICONERROR,
+                                );
+                            }
                             state.sample();
                         }
                         1003 => PostQuitMessage(0),

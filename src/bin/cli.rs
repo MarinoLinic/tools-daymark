@@ -202,8 +202,10 @@ fn run(mut args: Vec<String>) -> Result<Value> {
                     let archive = Path::new(&archive);
                     store::verify_archive(archive, start, end)?;
                     if confirm {
-                        let _lease = collector::PauseLease::acquire(&root)?;
-                        store::remove_range(&data, &settings, start, end, archive)?;
+                        let ((), release) = collector::with_pause(&root, || {
+                            store::remove_range(&data, &settings, start, end, archive)
+                        })?;
+                        release.context("Local range removed and compacted")?;
                     }
                     json!({"removed":confirm,"archive":archive,"from":from.to_string(),"to":to.to_string()})
                 }
@@ -236,8 +238,8 @@ fn run(mut args: Vec<String>) -> Result<Value> {
             json!({"domain":domain,"custom_exclusion":excluded})
         }
         "status" => {
-            let health = collector::health(&root);
-            json!({"health":health,"tracking_paused":collector::control(&root).active(),"display_app":settings.display_app(&health.app)})
+            let (health, pause) = collector::status(&root);
+            json!({"health":health,"tracking_paused":pause.active(),"display_app":settings.display_app(&health.app)})
         }
         "pause" | "resume" => {
             let paused = command == "pause";

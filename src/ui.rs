@@ -1,6 +1,6 @@
 use crate::{
     analysis::{Bucket, CHARTS, ChartKind, DetailRequest, DetailScope, Node, Snapshot, UsageTree},
-    collector::{self, Health, PauseLease},
+    collector::{self, Health},
     database,
     model::{self, Activity, CATEGORIES, DEFAULTS, Rule, Settings},
     native, store,
@@ -829,8 +829,9 @@ impl DaymarkUi {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if self.last_health.elapsed() > Duration::from_secs(2) {
-            self.health = collector::health(&self.root);
-            self.paused = collector::control(&self.root).active();
+            let (health, pause) = collector::status(&self.root);
+            self.health = health;
+            self.paused = pause.manual;
             self.last_health = Instant::now();
         }
         let finished = self
@@ -1192,7 +1193,7 @@ impl DaymarkUi {
                                 until_ms: None,
                             },
                         ) {
-                            self.notice = e.to_string()
+                            self.notice = format!("{e:#}")
                         } else {
                             self.paused = !paused;
                         }
@@ -2730,9 +2731,12 @@ impl DaymarkUi {
                             let root = self.root.clone();
                             let settings = self.settings.clone();
                             self.spawn_job(move || {
-                                let _lease = PauseLease::acquire(&root)?;
-                                let folder =
-                                    store::export(&root.join("data"), &settings, from, to, &dest)?;
+                                let (folder, release) = collector::with_pause(&root, || {
+                                    store::export(&root.join("data"), &settings, from, to, &dest)
+                                })?;
+                                release.with_context(|| {
+                                    format!("Archive saved at {}", folder.display())
+                                })?;
                                 Ok(Job::Exported {
                                     folder,
                                     from,
@@ -2827,9 +2831,16 @@ impl DaymarkUi {
             let collector_root = self.root.clone();
             let settings = self.settings.clone();
             self.spawn_job(move || {
-                let _lease = PauseLease::acquire(&collector_root)?;
-                store::remove_range(&root, &settings, pending.from, pending.to, &pending.folder)
-                    .with_context(|| format!("Archive retained at {}", pending.folder.display()))?;
+                let ((), release) = collector::with_pause(&collector_root, || {
+                    store::remove_range(&root, &settings, pending.from, pending.to, &pending.folder)
+                })
+                .with_context(|| format!("Archive retained at {}", pending.folder.display()))?;
+                release.with_context(|| {
+                    format!(
+                        "Local range removed. Archive saved at {}",
+                        pending.folder.display()
+                    )
+                })?;
                 Ok(Job::Done(format!(
                     "Archive verified; local range removed and compacted. {}",
                     pending.folder.display()
