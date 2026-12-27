@@ -275,12 +275,6 @@ pub fn read(root: &Path, settings: &Settings, from: i64, to: i64, archives: bool
     out.rows = normalize(out.rows);
     out
 }
-fn equivalent(a: &[Activity], b: &[Activity]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(a, b)| a.start == b.start && a.end == b.end && a.same_identity(b))
-}
 pub fn export(
     root: &Path,
     settings: &Settings,
@@ -321,7 +315,7 @@ pub fn export(
     tx.commit()?;
     drop(c);
     let check = read_file(&sqlite, from, to)?;
-    if !equivalent(&data.rows, &check) {
+    if data.rows != check {
         bail!("Archive verification failed; source data is unchanged")
     }
     let c = open(&sqlite, true)?;
@@ -447,28 +441,30 @@ pub fn remove_range(
     verify_archive(archive, from, to)?;
     let backed = read_file(&archive.join("activity.sqlite"), from, to)?;
     let mut snapshots = Vec::new();
-    for file in fs::read_dir(root)?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|s| s == "sqlite"))
-    {
+    for entry in fs::read_dir(root)? {
+        let file = entry?.path();
+        if file.extension().is_none_or(|s| s != "sqlite") {
+            continue;
+        }
         let rows = read_file(&file, from, to)?;
-        snapshots.push((file, rows));
+        if !rows.is_empty() {
+            snapshots.push((file, rows));
+        }
     }
     snapshots.sort_by(|a, b| a.0.cmp(&b.0));
-    let source = normalize(
-        snapshots
-            .iter()
-            .flat_map(|(_, rows)| rows.iter().cloned())
-            .collect(),
-    );
-    if !equivalent(&source, &backed) {
+    // Exports use the normalized report view. Never delete rows that it
+    // would discard or shorten, even when the overlap spans two files.
+    let mut source: Vec<_> = snapshots.iter().flat_map(|(_, rows)| rows).collect();
+    source.sort_unstable_by_key(|row| row.start);
+    if source.iter().any(|row| row.end <= row.start)
+        || source.windows(2).any(|pair| pair[0].end > pair[1].start)
+    {
+        bail!("Overlapping or invalid activity cannot be moved safely. Nothing was removed")
+    }
+    if !source.into_iter().eq(&backed) {
         bail!("Source or archive changed. Export again; nothing was removed")
     }
     for (file, expected) in snapshots {
-        if expected.is_empty() {
-            continue;
-        }
         remove_file_range(&file, &expected, from, to)?;
     }
     Ok(())
@@ -486,7 +482,7 @@ fn remove_file_range(file: &Path, expected: &[Activity], from: i64, to: i64) -> 
             a
         })
         .collect();
-    if !equivalent(expected, &clipped) {
+    if expected != clipped {
         bail!("Source changed before removal. Archive retained; this file was not modified")
     }
     for a in overlaps {
@@ -573,6 +569,45 @@ mod tests {
                 .unwrap(),
             2
         );
+    }
+    #[test]
+    fn removal_refuses_nested_and_shortened_intervals() {
+        let settings = Settings::default();
+        for end in [3000, 6000] {
+            let root = fixture();
+            let data = root.join("data");
+            let mut store = Store::new(data.clone()).unwrap();
+            let first = Activity::new(1000, 5000, "Code", "first", "", "", "active");
+            let other = Activity::new(2000, end, "Code", "other", "", "", "active");
+            store.append(first.clone()).unwrap();
+            store.append(other.clone()).unwrap();
+            drop(store);
+            let archive = export(&data, &settings, 1500, 5500, &root).unwrap();
+            assert!(remove_range(&data, &settings, 1500, 5500, &archive).is_err());
+            assert_eq!(
+                read_file(&data.join("1970-01.sqlite"), 0, 10000).unwrap(),
+                [first, other]
+            );
+        }
+    }
+    #[test]
+    fn removal_refuses_replaced_record_with_identical_content() {
+        let root = fixture();
+        let data = root.join("data");
+        let settings = Settings::default();
+        let mut store = Store::new(data.clone()).unwrap();
+        store
+            .append(Activity::new(1000, 5000, "Code", "first", "", "", "active"))
+            .unwrap();
+        drop(store);
+        let archive = export(&data, &settings, 0, 10000, &root).unwrap();
+        let file = data.join("1970-01.sqlite");
+        open(&file, false)
+            .unwrap()
+            .execute("UPDATE activity SET id='replacement'", [])
+            .unwrap();
+        assert!(remove_range(&data, &settings, 0, 10000, &archive).is_err());
+        assert_eq!(read_file(&file, 0, 10000).unwrap()[0].id, "replacement");
     }
     #[test]
     fn concurrent_append_before_removal_is_preserved() {
