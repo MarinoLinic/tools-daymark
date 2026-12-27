@@ -367,6 +367,7 @@ enum Job {
         background: Option<f64>,
     },
     Done(String),
+    Removal(PathBuf, Result<store::RemovalReport>),
     Exported {
         folder: PathBuf,
         from: i64,
@@ -619,6 +620,7 @@ pub struct DaymarkUi {
     preview: Preview,
     pub(crate) motion: bool,
     pending_archive: Option<PendingArchive>,
+    archive_error: Option<String>,
     database: DatabaseView,
     rename_search: String,
     rename_editor: Option<RenameDraft>,
@@ -700,6 +702,7 @@ impl DaymarkUi {
             preview: Preview::default(),
             motion: proof || workspace::allows_motion(),
             pending_archive: None,
+            archive_error: None,
             database: DatabaseView::default(),
             rename_search: String::new(),
             rename_editor: None,
@@ -894,6 +897,25 @@ impl DaymarkUi {
                     self.feedback = Some((message, Instant::now() + Duration::from_secs(6)));
                     self.request(true)
                 }
+                Job::Removal(folder, result) => {
+                    // A later failure can still leave earlier months committed.
+                    self.database.initialized = false;
+                    self.request(true);
+                    match result {
+                        Ok(report) => {
+                            self.feedback = Some((
+                                format!("{report}. Compaction complete. {}", folder.display()),
+                                Instant::now() + Duration::from_secs(6),
+                            ));
+                        }
+                        Err(error) => {
+                            self.archive_error = Some(format!(
+                                "{error:#}\n\nArchive retained at {}",
+                                folder.display()
+                            ));
+                        }
+                    }
+                }
                 Job::Exported {
                     folder,
                     from,
@@ -1062,6 +1084,7 @@ impl DaymarkUi {
             && self.rename_editor.is_none()
             && self.exclusion_editor.is_none()
             && self.pending_archive.is_none()
+            && self.archive_error.is_none()
             && self.database.selected.is_none()
             && ctx.input(|input| input.key_pressed(egui::Key::Escape))
         {
@@ -2793,10 +2816,28 @@ impl DaymarkUi {
         self.observe_scroll(&scroll);
     }
     fn confirm_archive(&mut self, ctx: &egui::Context) {
+        let p = Palette::new(self.settings.light_mode);
+        if let Some(error) = &self.archive_error {
+            let modal = dialog(
+                ctx,
+                p,
+                "archive-error",
+                "Archive move needs attention",
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(ctx.content_rect().height() * 0.6)
+                        .show(ui, |ui| ui.label(error));
+                    ui.button("Close").clicked()
+                },
+            );
+            if modal.inner || modal.should_close() {
+                self.archive_error = None;
+            }
+            return;
+        }
         let Some(pending) = self.pending_archive.as_ref() else {
             return;
         };
-        let p = Palette::new(self.settings.light_mode);
         let modal = dialog(ctx, p, "archive-confirm", "Move dates to archive?", |ui| {
             ui.label("The verified archive is saved here:");
             ui.label(
@@ -2827,24 +2868,17 @@ impl DaymarkUi {
         }
         if remove && !self.proof {
             let pending = self.pending_archive.take().unwrap();
-            let root = self.root.join("data");
-            let collector_root = self.root.clone();
+            let root = self.root.clone();
             let settings = self.settings.clone();
             self.spawn_job(move || {
-                let ((), release) = collector::with_pause(&collector_root, || {
-                    store::remove_range(&root, &settings, pending.from, pending.to, &pending.folder)
-                })
-                .with_context(|| format!("Archive retained at {}", pending.folder.display()))?;
-                release.with_context(|| {
-                    format!(
-                        "Local range removed. Archive saved at {}",
-                        pending.folder.display()
-                    )
-                })?;
-                Ok(Job::Done(format!(
-                    "Archive verified; local range removed and compacted. {}",
-                    pending.folder.display()
-                )))
+                let result = collector::remove_with_pause(
+                    &root,
+                    &settings,
+                    pending.from,
+                    pending.to,
+                    &pending.folder,
+                );
+                Ok(Job::Removal(pending.folder, result))
             })
         }
     }
@@ -2931,7 +2965,11 @@ impl DaymarkUi {
         let p = Palette::new(self.settings.light_mode);
         if !self.database.initialized && self.job.is_none() && !self.proof {
             self.database.initialized = true;
-            self.load_database(String::new(), String::new(), 0);
+            self.load_database(
+                self.database.month.clone(),
+                self.database.applied_filter.clone(),
+                0,
+            );
         }
         let busy = self.job.is_some();
         let mut load = None;

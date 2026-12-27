@@ -42,6 +42,8 @@ The installer places the app, collector, CLI, and optional native browser host u
 
 **Archives** lets you choose an inclusive range of local calendar days and a destination. **Copy dates to archive** creates a verified SQLite and CSV copy. **Move dates to archive** does the same, then asks whether to remove the matching intervals from the working database. Daymark checks the archive and rechecks the source before removal. The remaining portions of records that cross the selected boundary stay in the working database. Connect an exported folder again under **Archives** to include that range in reports. The CSV is also suitable for a spreadsheet.
 
+Copies use the report timeline, which trims overlapping records. Daymark blocks removal if that would shorten or omit any selected record, or if an ID or recorded field has changed. Each UTC month commits separately. If a move stops, keep the archive and check which months were removed, which are pending, and whether compaction failed. A compaction failure leaves that month's removal in effect.
+
 ![Daymark Data with fictional raw records](docs/screenshots/database.png)
 
 ![The SQL workspace with a fictional schema](docs/screenshots/sql-workspace.png)
@@ -51,6 +53,8 @@ The installer places the app, collector, CLI, and optional native browser host u
 Activity lives under `%LOCALAPPDATA%\Daymark`. Daymark has no account, telemetry, or cloud sync. The collector stores foreground app names and interval times, with optional window titles and browser domains. It records a browser domain when it can read the supported browser's address bar. It does not save full browser addresses. Settings can skip known sensitive websites, including adult sites and password vaults, plus password manager apps and security prompts. Add or remove your own website exclusions in Settings. Domain exclusions depend on detecting the domain and do not cover every website or browser. When that privacy setting is on, recognized browser activity without a detected domain records the app without its window title. Pause tracking when you need a complete break in collection. Changing a rule does not delete saved activity. Raw data and exports can contain personal titles, paths, and website information.
 
 ![Tracking, privacy, and appearance controls](docs/screenshots/settings.png)
+
+Desktop exports and confirmed removals use a separate pause that expires after two minutes. An indefinite manual pause stays in effect even if the operation crashes. If Daymark cannot read or parse a pause file, it suspends tracking and reports the error. Update the collector together with the desktop and CLI so it can acknowledge archive pauses.
 
 The optional browser companion adds uploader, video length, loop status, and observed restarts to foreground YouTube activity. It takes two opt-ins, one in Daymark and one in your browser. See the [browser setup and compatibility guide](browser-extension/README.md).
 

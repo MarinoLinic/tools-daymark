@@ -430,13 +430,49 @@ pub fn verify_archive(archive: &Path, from: i64, to: i64) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Default, serde::Serialize)]
+pub struct RemovalReport {
+    committed_months: Vec<String>,
+    pending_months: Vec<String>,
+    compaction_failures: Vec<String>,
+}
+
+impl std::fmt::Display for RemovalReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.committed_months.is_empty() {
+            write!(f, "No records were removed")?;
+        } else {
+            write!(
+                f,
+                "Removed records from {}",
+                self.committed_months.join(", ")
+            )?;
+        }
+        if !self.pending_months.is_empty() {
+            write!(
+                f,
+                ". Removal pending for {}",
+                self.pending_months.join(", ")
+            )?;
+        }
+        if !self.compaction_failures.is_empty() {
+            write!(
+                f,
+                ". Compaction failed for {}",
+                self.compaction_failures.join(", ")
+            )?;
+        }
+        Ok(())
+    }
+}
+
 pub fn remove_range(
     root: &Path,
     settings: &Settings,
     from: i64,
     to: i64,
     archive: &Path,
-) -> Result<()> {
+) -> Result<RemovalReport> {
     let _ = settings; // Removal concerns persisted records, independent of current rules.
     verify_archive(archive, from, to)?;
     let backed = read_file(&archive.join("activity.sqlite"), from, to)?;
@@ -464,12 +500,34 @@ pub fn remove_range(
     if !source.into_iter().eq(&backed) {
         bail!("Source or archive changed. Export again; nothing was removed")
     }
+    let mut report = RemovalReport {
+        pending_months: snapshots
+            .iter()
+            .map(|(file, _)| {
+                file.file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect(),
+        ..Default::default()
+    };
     for (file, expected) in snapshots {
-        remove_file_range(&file, &expected, from, to)?;
+        let connection = match remove_file_range(&file, &expected, from, to) {
+            Ok(connection) => connection,
+            Err(error) => return Err(error.context(report)),
+        };
+        // The deletion is durable even if VACUUM or a later month fails.
+        let month = report.pending_months.remove(0);
+        report.committed_months.push(month.clone());
+        if let Err(error) = connection.execute_batch("VACUUM") {
+            report.compaction_failures.push(month);
+            return Err(error).context(report);
+        }
     }
-    Ok(())
+    Ok(report)
 }
-fn remove_file_range(file: &Path, expected: &[Activity], from: i64, to: i64) -> Result<()> {
+fn remove_file_range(file: &Path, expected: &[Activity], from: i64, to: i64) -> Result<Connection> {
     let mut c = open(file, false)?;
     let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let overlaps = read_connection(&tx, from, to, &mut HashSet::new(), false)?;
@@ -486,7 +544,10 @@ fn remove_file_range(file: &Path, expected: &[Activity], from: i64, to: i64) -> 
         bail!("Source changed before removal. Archive retained; this file was not modified")
     }
     for a in overlaps {
-        tx.execute("DELETE FROM activity WHERE id=?1", [&a.id])?;
+        anyhow::ensure!(
+            tx.execute("DELETE FROM activity WHERE id=?1", [&a.id])? == 1,
+            "Could not remove the verified record"
+        );
         if a.start < from {
             let mut before = a.clone();
             before.id = uuid::Uuid::new_v4().simple().to_string();
@@ -501,8 +562,7 @@ fn remove_file_range(file: &Path, expected: &[Activity], from: i64, to: i64) -> 
         }
     }
     tx.commit()?;
-    c.execute_batch("VACUUM")?;
-    Ok(())
+    Ok(c)
 }
 pub fn disk_size(root: &Path) -> u64 {
     fs::read_dir(root)
@@ -747,6 +807,59 @@ mod tests {
         drop(store);
         assert_eq!(fs::read_dir(root.join("data")).unwrap().count(), 2)
     }
+    #[test]
+    fn removal_distinguishes_rollback_from_failed_compaction() {
+        let boundary = Utc
+            .with_ymd_and_hms(2026, 2, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        let (from, to) = (boundary - 1000, boundary + 1000);
+        let settings = Settings::default();
+        for fail_compaction in [false, true] {
+            let root = fixture();
+            let data = root.join("data");
+            let mut store = Store::new(data.clone()).unwrap();
+            store
+                .append(Activity::new(from, to, "Code", "sample", "", "", "active"))
+                .unwrap();
+            drop(store);
+            let archive = export(&data, &settings, from, to, &root).unwrap();
+            let january = data.join("2026-01.sqlite");
+            let february = data.join("2026-02.sqlite");
+            if fail_compaction {
+                // Simulate a database created with a custom collation. Only
+                // VACUUM needs to recreate this unrelated table.
+                open(&january, false).unwrap().execute_batch(
+                    "CREATE TABLE extra(value TEXT);
+                     PRAGMA writable_schema=ON;
+                     UPDATE sqlite_schema SET sql='CREATE TABLE extra(value TEXT COLLATE unavailable)'
+                     WHERE name='extra';
+                     PRAGMA writable_schema=OFF;"
+                ).unwrap();
+            } else {
+                open(&february, false)
+                    .unwrap()
+                    .execute_batch(
+                        "CREATE TRIGGER stop_delete BEFORE DELETE ON activity
+                     BEGIN SELECT RAISE(ABORT, 'delete failed'); END;",
+                    )
+                    .unwrap();
+            }
+            let error = remove_range(&data, &settings, from, to, &archive).unwrap_err();
+            let report = error.downcast_ref::<RemovalReport>().unwrap();
+            assert_eq!(report.committed_months, ["2026-01"]);
+            assert_eq!(report.pending_months, ["2026-02"]);
+            if fail_compaction {
+                assert_eq!(report.compaction_failures, ["2026-01"]);
+            } else {
+                assert!(report.compaction_failures.is_empty());
+            }
+            assert!(read_file(&january, from, to).unwrap().is_empty());
+            assert_eq!(read_file(&february, from, to).unwrap().len(), 1);
+            verify_archive(&archive, from, to).unwrap();
+        }
+    }
+
     #[test]
     fn source_change_blocks_removal() {
         let root = fixture();

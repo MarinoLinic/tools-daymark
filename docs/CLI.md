@@ -25,6 +25,10 @@ $copy = & $dm export --from 2026-11-01 --to 2026-11-03 --dest 'D:\Daymark Archiv
 
 All selected dates are inclusive in the local time zone. Interval endpoints in SQLite are UTC milliseconds with an exclusive end. The export contains `activity.sqlite`, `activity.csv`, custom categorization rules, and a README receipt with the covered interval and SQLite checksum. `remove` without `--confirm` verifies the supplied archive without changing the database. Confirmed removal also requires an acknowledgment from the running collector and compares the working records with the archive. Reconnect archives using `archive-add`; include them in aggregates with `--archives`. `archive-remove` disconnects the folder. Optional background Spotify totals are in a separate store and remain outside these foreground exports.
 
+Confirmed removal compares every clipped record, including its ID and YouTube metadata, before deleting anything and again inside each monthly transaction. Overlapping records that the export would trim or omit block removal.
+
+On success, confirmed removal includes a `removal` object on stdout. If a monthly transaction, compaction, or subsequent pause release fails, the command exits nonzero and writes JSON with `error` and `removal` to stderr. The report lists UTC months in `committed_months`, `pending_months`, and `compaction_failures`. A month whose compaction failed is already committed. Keep the original archive. After a partial removal, export and verify the remaining records separately before confirming another removal.
+
 ## Settings and collection
 
 ```powershell
@@ -35,6 +39,8 @@ All selected dates are inclusive in the local time zone. Interval endpoints in S
 & $dm pause --minutes 15
 & $dm resume
 ```
+
+`status` reports `tracking_paused` when a manual pause or archive lease is active, or when a pause file cannot be read or parsed. Check `health.Error` for the cause. The Windows collector must acknowledge the specific archive lease. A manual pause alone cannot authorize removal.
 
 Use `configure --setting NAME --value VALUE` with `StoreTitles`, `ReadDomains`, `BackgroundPlayback`, `YouTubeMetadata`, `LightMode`, `FriendlyApps`, `SkipKnownWebsites`, `SkipSensitiveApps`, or `IdleMinutes`. Values are `true` or `false`, except `IdleMinutes` (1–60). YouTube host permission is managed in your browser. Use an empty name with `rename` to clear an override. `rule-remove --index N` uses the zero-based position in the custom rule list. `rule-add` accepts `--title-domain` on title rules and optional `--keep-active` and `--exclude` flags.
 

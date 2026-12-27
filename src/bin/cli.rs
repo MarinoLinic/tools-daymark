@@ -37,7 +37,11 @@ fn main() {
     match run(args).and_then(|value| Ok(serde_json::to_string(&value)?)) {
         Ok(value) => println!("{value}"),
         Err(error) => {
-            eprintln!("Daymark: {error:#}");
+            if let Some(report) = error.downcast_ref::<store::RemovalReport>() {
+                eprintln!("{}", json!({"removal":report,"error":format!("{error:#}")}));
+            } else {
+                eprintln!("Daymark: {error:#}");
+            }
             std::process::exit(1);
         }
     }
@@ -201,13 +205,13 @@ fn run(mut args: Vec<String>) -> Result<Value> {
                     options.finish()?;
                     let archive = Path::new(&archive);
                     store::verify_archive(archive, start, end)?;
+                    let mut response = json!({"removed":confirm,"archive":archive,"from":from.to_string(),"to":to.to_string()});
                     if confirm {
-                        let ((), release) = collector::with_pause(&root, || {
-                            store::remove_range(&data, &settings, start, end, archive)
-                        })?;
-                        release.context("Local range removed and compacted")?;
+                        response["removal"] = json!(collector::remove_with_pause(
+                            &root, &settings, start, end, archive
+                        )?);
                     }
-                    json!({"removed":confirm,"archive":archive,"from":from.to_string(),"to":to.to_string()})
+                    response
                 }
             }
         }

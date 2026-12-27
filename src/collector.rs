@@ -173,6 +173,22 @@ pub fn with_pause<T>(
     }
 }
 
+pub fn remove_with_pause(
+    root: &Path,
+    settings: &crate::model::Settings,
+    from: i64,
+    to: i64,
+    archive: &Path,
+) -> Result<crate::store::RemovalReport> {
+    let (report, release) = with_pause(root, || {
+        crate::store::remove_range(&root.join("data"), settings, from, to, archive)
+    })?;
+    match release {
+        Ok(()) => Ok(report),
+        Err(error) => Err(error.context(report)),
+    }
+}
+
 impl PauseLease {
     fn wait_for_pause(&self, root: &Path, requested: chrono::DateTime<chrono::Utc>) -> Result<()> {
         for _ in 0..70 {
