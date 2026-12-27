@@ -901,6 +901,77 @@ mod tests {
     }
 
     #[test]
+    fn legacy_archive_requires_complete_sidecars() {
+        let root = fixture();
+        let mut store = Store::new(root.join("data")).unwrap();
+        let row = Activity::new(1_000, 2_000, "Editor", "Fictional notes", "", "", "active");
+        store.append(row.clone()).unwrap();
+        let data = store.root.clone();
+        drop(store);
+        let settings = Settings::default();
+        let export_legacy = || {
+            let archive = export(&data, &settings, 0, 10_000, &root).unwrap();
+            let receipt = fs::read_to_string(archive.join("README.txt")).unwrap();
+            let mut legacy = vec!["Daymark date-range archive"];
+            legacy.extend(receipt.lines().filter(|line| {
+                [
+                    "UTC milliseconds: ",
+                    "Records: ",
+                    "Recorded milliseconds: ",
+                    "SHA256 activity.sqlite: ",
+                ]
+                .iter()
+                .any(|prefix| line.starts_with(prefix))
+            }));
+            fs::write(
+                archive.join("README.txt"),
+                format!("{}\n", legacy.join("\n")),
+            )
+            .unwrap();
+            archive
+        };
+
+        let intact = export_legacy();
+        verify_archive(&intact, 0, 10_000).unwrap();
+
+        let truncated_csv = export_legacy();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(truncated_csv.join("activity.csv"))
+            .unwrap()
+            .set_len(1)
+            .unwrap();
+        assert!(remove_range(&data, &settings, 0, 10_000, &truncated_csv).is_err());
+        assert_eq!(
+            read(&data, &settings, 0, 10_000, false).rows.as_slice(),
+            std::slice::from_ref(&row)
+        );
+
+        let header_only_csv = export_legacy();
+        let csv_path = header_only_csv.join("activity.csv");
+        let csv_bytes = fs::read(&csv_path).unwrap();
+        let header_end = csv_bytes.iter().position(|&b| b == b'\n').unwrap() + 1;
+        fs::write(&csv_path, &csv_bytes[..header_end]).unwrap();
+        assert!(remove_range(&data, &settings, 0, 10_000, &header_only_csv).is_err());
+        assert_eq!(
+            read(&data, &settings, 0, 10_000, false).rows.as_slice(),
+            std::slice::from_ref(&row)
+        );
+
+        let truncated_rules = export_legacy();
+        fs::write(truncated_rules.join("rules.json"), "[").unwrap();
+        assert!(remove_range(&data, &settings, 0, 10_000, &truncated_rules).is_err());
+        assert_eq!(
+            read(&data, &settings, 0, 10_000, false).rows.as_slice(),
+            std::slice::from_ref(&row)
+        );
+
+        let fresh = export_legacy();
+        remove_range(&data, &settings, 0, 10_000, &fresh).unwrap();
+        assert!(read(&data, &settings, 0, 10_000, false).rows.is_empty());
+    }
+
+    #[test]
     fn malformed_archive_interval_warns_without_adding_partial_activity() {
         let root = fixture();
         let mut store = Store::new(root.join("data")).unwrap();
