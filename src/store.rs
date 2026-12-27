@@ -142,17 +142,25 @@ fn intern(pool: &mut HashSet<Arc<str>>, text: &str) -> Arc<str> {
 }
 pub fn read_file(path: &Path, from: i64, to: i64) -> Result<Vec<Activity>> {
     let mut pool = HashSet::new();
-    read_file_intern(path, from, to, &mut pool)
+    read_file_intern(path, from, to, &mut pool, ReadMode::Clipped)
 }
+
+enum ReadMode {
+    Normalize,
+    Clipped,
+    Original,
+}
+
 fn read_file_intern(
     path: &Path,
     from: i64,
     to: i64,
     pool: &mut HashSet<Arc<str>>,
+    mode: ReadMode,
 ) -> Result<Vec<Activity>> {
     let c = open(path, true)?;
     let tx = c.unchecked_transaction()?;
-    let rows = read_connection(&tx, from, to, pool, true)?;
+    let rows = read_connection(&tx, from, to, pool, mode)?;
     tx.commit()?;
     Ok(rows)
 }
@@ -161,7 +169,7 @@ fn read_connection(
     from: i64,
     to: i64,
     pool: &mut HashSet<Arc<str>>,
-    clip: bool,
+    mode: ReadMode,
 ) -> Result<Vec<Activity>> {
     let table: bool = c.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='activity_youtube')",
@@ -173,11 +181,18 @@ fn read_connection(
             r.get(0)
         })?;
     let sql = if metadata {
-        "SELECT a.id,start,end,app,title,domain,path,state,y.metadata FROM activity a LEFT JOIN activity_youtube y ON y.id=a.id WHERE end>?1 AND start<?2 ORDER BY start,end DESC"
+        "SELECT a.id,start,end,app,title,domain,path,state,y.metadata FROM activity a LEFT JOIN activity_youtube y ON y.id=a.id WHERE end>?1 AND start<?2"
     } else {
-        "SELECT id,start,end,app,title,domain,path,state,NULL FROM activity WHERE end>?1 AND start<?2 ORDER BY start,end DESC"
+        "SELECT id,start,end,app,title,domain,path,state,NULL FROM activity WHERE end>?1 AND start<?2"
     };
-    let mut stmt = c.prepare(sql)?;
+    let order = match mode {
+        // The range index already provides start order. Normalization applies the
+        // end-descending tie break once across all files.
+        ReadMode::Normalize => "start",
+        ReadMode::Clipped | ReadMode::Original => "start,end DESC",
+    };
+    let clip = !matches!(mode, ReadMode::Original);
+    let mut stmt = c.prepare(&format!("{sql} ORDER BY {order}"))?;
     let mut query = stmt.query(params![from, to])?;
     let mut rows = Vec::new();
     while let Some(row) = query.next()? {
@@ -274,7 +289,7 @@ fn read_matching(
                     continue;
                 }
             }
-            match read_file_intern(&file, from, to, &mut pool) {
+            match read_file_intern(&file, from, to, &mut pool, ReadMode::Normalize) {
                 Ok(rows) => out.rows.extend(rows.into_iter().filter(&include)),
                 Err(e) => out.warnings.push(format!(
                     "{}: {e}",
@@ -592,7 +607,7 @@ fn remove_file_range(
 ) -> Result<Connection> {
     let mut c = open(file, false)?;
     let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let mut overlaps = read_connection(&tx, from, to, &mut HashSet::new(), false)?;
+    let mut overlaps = read_connection(&tx, from, to, &mut HashSet::new(), ReadMode::Original)?;
     overlaps.retain(|a| !settings.is_excluded(a));
     let clipped: Vec<_> = overlaps
         .iter()
